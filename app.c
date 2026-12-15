@@ -6,10 +6,10 @@
 #include <wchar.h>
 #include "engine.h"
 
-#define TITLE L"EDC Autocorrect"
+#define TITLE L"Ahjin’s Keyboard Assist"
 #define WM_TRAY (WM_APP + 51)
 #define TAG ((ULONG_PTR)0x45444332)
-enum { PAUSE = 1, RELOAD, STARTUP, FOLDER, QUIT };
+enum { PAUSE = 1, RELOAD, STARTUP, FOLDER, QUIT, PREVIEW, EDITMODES, MODE_BASE = 100 };
 static const WCHAR runKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const WCHAR runName[] = L"EDCAutocorrect";
 static WCHAR exe[4096], folder[4096], settings[4128], fixes[4128], quoted[4100];
@@ -50,7 +50,27 @@ static int seed(const WCHAR *path, const char *text) {
     return ok && done == len;
 }
 typedef WCHAR PathChar;
-#include "config.h"
+#include "draft.h"
+static HWND originRoot, originField, previewWin, entryBox, chooser, example;
+static WCHAR modesFile[4128];
+static int holding;
+static BOOL loadModes(void) {
+    wcscat(wcscpy(modesFile, folder), L"modes.txt");
+    return seed(modesFile, defaultModes) && readStyles(_wfopen(modesFile, L"rb"));
+}
+static void modeTitle(int id, WCHAR *dst) {
+    MultiByteToWideChar(CP_UTF8, 0, styleName(id), -1, dst, 64);
+}
+static int eligible(HWND f) {
+    HWND root = GetAncestor(f, GA_ROOT);
+    if (!root || root == window || root == previewWin)
+        return 0;
+    WCHAR cls[128] = {0};
+    GetClassNameW(root, cls, COUNT(cls));
+    return _wcsicmp(cls, L"ConsoleWindowClass") && _wcsicmp(cls, L"CASCADIA_HOSTING_WINDOW_CLASS") &&
+           _wcsicmp(cls, L"mintty") && _wcsicmp(cls, L"VirtualConsoleClass");
+}
+
 static int down(int k) {
     return (GetAsyncKeyState(k) & 0x8000) != 0;
 }
@@ -62,7 +82,7 @@ static int target(HWND *out, HKL *lang) {
         return 0;
     HWND f = gi.hwndFocus;
     if (f != focus)
-        reset(&token);
+        discardDraft();
     if (!token.n && !token.undo && !token.skip) {
         DWORD tid = GetWindowThreadProcessId(f, NULL);
         if (!tid)
@@ -104,24 +124,97 @@ static UINT compose(const Edit *op, INPUT *buf) {
     }
     return n;
 }
+static void physical(INPUT *buf, UINT *n, WORD vk, DWORD flags) {
+    INPUT *a = &buf[(*n)++];
+    a->type = INPUT_KEYBOARD;
+    a->ki.wVk = vk;
+    a->ki.dwFlags = flags;
+    a->ki.dwExtraInfo = TAG;
+}
+static int sendComposition(const Rewrite *r) {
+    UINT n = 0;
+    INPUT *buf = calloc(4 + 2 * (r->erase + strlen(r->text)), sizeof(INPUT));
+    if (!buf)
+        return 0;
+    if (r->erase) {
+        physical(buf, &n, VK_SHIFT, 0);
+        for (unsigned i = 0; i < r->erase; i++) {
+            physical(buf, &n, VK_LEFT, KEYEVENTF_EXTENDEDKEY);
+            physical(buf, &n, VK_LEFT, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP);
+        }
+        physical(buf, &n, VK_SHIFT, KEYEVENTF_KEYUP);
+    }
+    for (const unsigned char *p = (const unsigned char *)r->text; *p; p++)
+        pair(buf, &n, 0, *p);
+    pair(buf, &n, VK_RETURN, 0);
+    UINT sent = SendInput(n, buf, sizeof(INPUT));
+    if (sent && r->erase && sent < 2 * r->erase + 2) {
+        INPUT release = {0};
+        UINT pos = 0;
+        physical(&release, &pos, VK_SHIFT, KEYEVENTF_KEYUP);
+        SendInput(1, &release, sizeof(INPUT));
+    }
+    SecureZeroMemory(buf, n * sizeof(INPUT));
+    free(buf);
+    return sent == n;
+}
+static void commitDraft(void) {
+    KillTimer(window, 2);
+    if (!draft.pending)
+        return;
+    uint64_t now = GetTickCount64();
+    if (now < draft.due) {
+        SetTimer(window, 2, (UINT)(draft.due - now), NULL);
+        return;
+    }
+    HWND field = NULL;
+    HKL lang = NULL;
+    int valid = !paused && writing && target(&field, &lang) && field == originField &&
+                GetForegroundWindow() == originRoot && eligible(field) && !down(VK_SHIFT) &&
+                !down(VK_CONTROL) && !down(VK_MENU) && !down(VK_LWIN) && !down(VK_RWIN);
+    Rewrite r = {0};
+    if (finishDraft(now, valid, &r) && GetForegroundWindow() == originRoot) {
+        if (!sendComposition(&r))
+            MessageBeep(MB_ICONWARNING);
+        SecureZeroMemory(&r, sizeof(r));
+    } else if (valid)
+        MessageBeep(MB_ICONWARNING);
+}
+
 static int process(const KBDLLHOOKSTRUCT *k) {
     DWORD vk = k->vkCode;
     if (paused || k->dwExtraInfo == TAG)
         return 0;
     if ((k->flags & LLKHF_INJECTED) || vk > 255) {
-        reset(&token);
+        discardDraft();
         return 0;
     }
     if (vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT || vk == VK_CAPITAL)
         return 0;
     if (vk == VK_CONTROL || vk == VK_LCONTROL || vk == VK_RCONTROL || vk == VK_LWIN || vk == VK_RWIN ||
         down(VK_CONTROL) || down(VK_MENU) || down(VK_LWIN) || down(VK_RWIN)) {
-        reset(&token);
+        discardDraft();
         return 0;
     }
     if (!target(&focus, &layout)) {
-        reset(&token);
+        discardDraft();
         focus = NULL;
+        return 0;
+    }
+    if (previewWin && GetAncestor(focus, GA_ROOT) == previewWin) {
+        discardDraft();
+        return 0;
+    }
+    if (writing && vk == VK_RETURN && holding)
+        return 1;
+    if (writing && !draft.len && !eligible(focus)) {
+        discardDraft();
+        return 0;
+    }
+    if (writing && vk == VK_ESCAPE)
+        return draftKey(27, GetTickCount64()) == HOLD_KEY;
+    if (writing && vk == VK_RETURN && down(VK_SHIFT)) {
+        discardDraft();
         return 0;
     }
     if (k->time - last > 10000)
@@ -130,7 +223,7 @@ static int process(const KBDLLHOOKSTRUCT *k) {
     int shift = down(VK_SHIFT), c = 0;
     if (vk == VK_BACK || vk == VK_TAB || vk == VK_RETURN || vk == VK_SPACE) {
         if (shift && (vk == VK_BACK || vk == VK_TAB)) {
-            reset(&token);
+            discardDraft();
             return 0;
         }
         c = (int)vk;
@@ -141,11 +234,25 @@ static int process(const KBDLLHOOKSTRUCT *k) {
         keys[VK_SHIFT] = shift ? 128 : 0;
         int n = ToUnicodeEx(vk, k->scanCode, keys, chars, COUNT(chars), 4, layout);
         if (!n) {
-            reset(&token);
+            discardDraft();
             return 0;
         }
         if (n == 1 && chars[0] >= 32 && chars[0] < 127)
             c = chars[0];
+    }
+    if (writing) {
+        int result = draftKey(c, GetTickCount64());
+        if (result == SCHEDULE_REWRITE) {
+            originRoot = GetForegroundWindow();
+            originField = focus;
+            if (!SetTimer(window, 2, 1000, NULL)) {
+                discardDraft();
+                MessageBeep(MB_ICONWARNING);
+            }
+        }
+        if (vk == VK_RETURN && result != PASS_KEY)
+            holding = 1;
+        return result != PASS_KEY;
     }
     Edit op;
     if (!step(engine, &token, c, &op))
@@ -153,31 +260,36 @@ static int process(const KBDLLHOOKSTRUCT *k) {
     GUITHREADINFO gi = {0};
     gi.cbSize = sizeof(gi);
     if (!GetGUIThreadInfo(0, &gi) || gi.hwndFocus != focus) {
-        reset(&token);
+        discardDraft();
         return 0;
     }
     INPUT batch[2 * (RESULT_CAP + TOKEN_CAP + 2)];
     UINT n = compose(&op, batch);
     UINT sent = SendInput(n, batch, sizeof(INPUT));
     if (sent != n) {
-        reset(&token);
+        discardDraft();
         return 0;
     }
     return 1;
 }
 static LRESULT CALLBACK keyboardProc(int code, WPARAM w, LPARAM l) {
     if (code == HC_ACTION) {
+        if (w == WM_KEYUP && holding && ((KBDLLHOOKSTRUCT *)l)->vkCode == VK_RETURN &&
+            ((KBDLLHOOKSTRUCT *)l)->dwExtraInfo != TAG) {
+            holding = 0;
+            return 1;
+        }
         if (w == WM_KEYDOWN && process((KBDLLHOOKSTRUCT *)l))
             return 1;
         if (w == WM_SYSKEYDOWN)
-            reset(&token);
+            discardDraft();
     }
     return CallNextHookEx(NULL, code, w, l);
 }
 static LRESULT CALLBACK mouseProc(int code, WPARAM w, LPARAM l) {
     if (code == HC_ACTION &&
         (w == WM_LBUTTONDOWN || w == WM_RBUTTONDOWN || w == WM_MBUTTONDOWN || w == WM_XBUTTONDOWN))
-        reset(&token);
+        discardDraft();
     return CallNextHookEx(NULL, code, w, l);
 }
 
@@ -191,15 +303,21 @@ static BOOL tray(DWORD action) {
         paused ? LoadIconW(NULL, IDI_WARNING) : LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1));
     if (!icon.hIcon)
         icon.hIcon = LoadIconW(NULL, IDI_APPLICATION);
-    wcscpy(icon.szTip, paused          ? L"EDC Autocorrect | Paused"
-                       : engine->slang ? L"EDC Autocorrect | Chat on"
-                                       : L"EDC Autocorrect | On");
+    wcscpy(icon.szTip, paused          ? L"Ahjin’s Keyboard Assist | Paused"
+                       : engine->slang ? L"Ahjin’s Keyboard Assist | Chat on"
+                                       : L"Ahjin’s Keyboard Assist | On");
+    if (writing && !paused) {
+        WCHAR label[64];
+        modeTitle(writing, label);
+        wcscat(wcscpy(icon.szTip, L"AKS | "), label);
+        wcscat(icon.szTip, L" | Auto-send");
+    }
     if (hotkey)
         wcscat(icon.szTip, L" | Ctrl+Alt+P");
     return Shell_NotifyIconW(action, &icon);
 }
 static void toggle(void) {
-    reset(&token);
+    discardDraft();
     paused = !paused;
     tray(NIM_MODIFY);
 }
@@ -218,6 +336,93 @@ static void changeStartup(void) {
     if (ret != ERROR_SUCCESS)
         warn(L"Could not update Start with Windows.");
 }
+static void updateExample(void) {
+    if (!entryBox || !chooser || !example)
+        return;
+    int id = (int)SendMessageW(chooser, CB_GETCURSEL, 0, 0) + 1;
+    WCHAR text[AKS_MAX + 1] = {0}, wout[AKS_OUT];
+    char ascii[AKS_OUT], out[AKS_OUT];
+    GetWindowTextW(entryBox, text, COUNT(text));
+    if (WideCharToMultiByte(CP_UTF8, 0, text, -1, ascii, sizeof(ascii), NULL, NULL) &&
+        rewrite(id, ascii, out) && MultiByteToWideChar(CP_UTF8, 0, out, -1, wout, COUNT(wout)))
+        SetWindowTextW(example, wout);
+    else
+        SetWindowTextW(example, L"Enter a short English message.");
+}
+static HWND child(HWND h, const WCHAR *type, const WCHAR *label, DWORD style, int x, int y, int w,
+                  int height, int id) {
+    HWND c = CreateWindowW(type, label, WS_VISIBLE | WS_CHILD | style, x, y, w, height, h,
+                           (HMENU)(UINT_PTR)id, GetModuleHandleW(NULL), NULL);
+    SendMessageW(c, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+    return c;
+}
+static LRESULT CALLBACK previewProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
+    switch (msg) {
+    case WM_CREATE: {
+        child(h, L"STATIC", L"Preview a rewrite without sending anything.", 0, 20, 18, 420, 22, 0);
+        entryBox = child(h, L"EDIT", L"hi how are u", ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 20, 48,
+                         428, 28, 1);
+        SendMessageW(entryBox, EM_SETLIMITTEXT, AKS_MAX, 0);
+        chooser =
+            child(h, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, 20, 90, 290, 320, 2);
+        for (int i = 1; i < FIRST_CUSTOM + styles.count; i++) {
+            WCHAR title[64];
+            modeTitle(i, title);
+            SendMessageW(chooser, CB_ADDSTRING, 0, (LPARAM)title);
+        }
+        SendMessageW(chooser, CB_SETCURSEL, (writing ? writing : FORMAL) - 1, 0);
+        example =
+            child(h, L"EDIT", L"", ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_BORDER,
+                  20, 131, 428, 89, 3);
+        child(h, L"BUTTON", L"Use Mode and Auto-Send", WS_TABSTOP, 20, 238, 226, 34, 4);
+        child(h, L"BUTTON", L"Close", WS_TABSTOP, 340, 238, 108, 34, 5);
+        updateExample();
+        return 0;
+    }
+    case WM_COMMAND:
+        if (LOWORD(w) == 4) {
+            writingMode(1 + (int)SendMessageW(chooser, CB_GETCURSEL, 0, 0));
+            paused = 0;
+            tray(NIM_MODIFY);
+            DestroyWindow(h);
+            return 0;
+        }
+        if (LOWORD(w) == 5) {
+            DestroyWindow(h);
+            return 0;
+        }
+        if (HIWORD(w) == EN_CHANGE || HIWORD(w) == CBN_SELCHANGE)
+            updateExample();
+        break;
+    case WM_DESTROY:
+        previewWin = NULL;
+        entryBox = NULL;
+        example = NULL;
+        chooser = NULL;
+        discardDraft();
+        return 0;
+    }
+    return DefWindowProcW(h, msg, w, l);
+}
+static void preview(void) {
+    if (!previewWin) {
+        WNDCLASSW wc = {0};
+        wc.lpszClassName = L"AKSPreview";
+        wc.hInstance = GetModuleHandleW(NULL);
+        wc.lpfnWndProc = previewProc;
+        wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
+        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        RegisterClassW(&wc);
+        previewWin = CreateWindowW(wc.lpszClassName, L"AKS - Preview a Rewrite",
+                                   WS_CAPTION | WS_SYSMENU | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT,
+                                   488, 336, NULL, NULL, wc.hInstance, NULL);
+    }
+    if (previewWin) {
+        SetForegroundWindow(previewWin);
+        SetFocus(entryBox);
+    }
+}
+
 static void menu(void) {
     POINT pt;
     if (!GetCursorPos(&pt))
@@ -225,6 +430,23 @@ static void menu(void) {
     HMENU h = CreatePopupMenu();
     if (!h)
         return;
+    AppendMenuW(h, MF_STRING | MF_GRAYED, 0, L"Ahjin’s Keyboard Assist  3.0");
+    HMENU choices = CreatePopupMenu();
+    for (int i = 0; i < FIRST_CUSTOM + styles.count; i++) {
+        WCHAR title[64];
+        modeTitle(i, title);
+        AppendMenuW(choices, MF_STRING | (writing == i ? MF_CHECKED : 0), MODE_BASE + i, title);
+        if (i == 0)
+            AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
+    }
+    AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(choices, MF_STRING, EDITMODES, L"Edit Custom Modes...");
+    AppendMenuW(choices, MF_STRING | MF_GRAYED, 0, L"Enter rewrites and sends after 1 second");
+    WCHAR title[64], caption[100];
+    modeTitle(writing, title);
+    wcscat(wcscpy(caption, L"Writing Mode  |  "), title);
+    AppendMenuW(h, MF_POPUP, (UINT_PTR)choices, caption);
+    AppendMenuW(h, MF_STRING, PREVIEW, L"Preview a Rewrite...");
     AppendMenuW(h, MF_STRING, PAUSE, paused ? L"Resume autocorrect" : L"Pause autocorrect");
     AppendMenuW(h, MF_SEPARATOR, 0, NULL);
     AppendMenuW(h, MF_STRING, FOLDER, L"Open settings folder");
@@ -236,14 +458,28 @@ static void menu(void) {
     int id = TrackPopupMenu(h, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, window, NULL);
     DestroyMenu(h);
     PostMessageW(window, WM_NULL, 0, 0);
-    reset(&token);
+    discardDraft();
+    if (id >= MODE_BASE && id < MODE_BASE + FIRST_CUSTOM + styles.count) {
+        writingMode(writing == id - MODE_BASE ? 0 : id - MODE_BASE);
+        tray(NIM_MODIFY);
+        return;
+    }
     switch (id) {
+    case PREVIEW:
+        preview();
+        break;
+    case EDITMODES:
+        ShellExecuteW(NULL, L"open", modesFile, NULL, NULL, SW_SHOWNORMAL);
+        break;
     case PAUSE:
         toggle();
         break;
     case RELOAD:
-        if (!loadConfig())
-            warn(L"Check settings.txt and custom.txt. The previous rules are still active.");
+        if (previewWin)
+            DestroyWindow(previewWin);
+        writingMode(0);
+        if (!loadConfig() || !loadModes())
+            warn(L"Check settings.txt, custom.txt and modes.txt. Fix any invalid entries and reload.");
         tray(NIM_MODIFY);
         break;
     case STARTUP:
@@ -263,6 +499,12 @@ static LRESULT CALLBACK handler(HWND h, UINT msg, WPARAM w, LPARAM l) {
         return 0;
     }
     switch (msg) {
+    case WM_TIMER:
+        if (w == 2)
+            commitDraft();
+        if (w == 3 && draft.changed && GetTickCount64() - draft.changed > 180000)
+            discardDraft();
+        return 0;
     case WM_TRAY:
         if (l == WM_RBUTTONUP || l == WM_CONTEXTMENU)
             menu();
@@ -304,22 +546,23 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR args, int show) {
     }
     HANDLE lock = CreateMutexW(NULL, FALSE, L"EDCAutocorrectSingleton");
     if (!lock || GetLastError() == ERROR_ALREADY_EXISTS) {
-        warn(L"EDC Autocorrect may already be running. Exit the older copy from the tray before "
+        warn(L"AKS or EDC Autocorrect is already running. Exit the older copy from the tray before "
              L"starting this version.");
         if (lock)
             CloseHandle(lock);
         return 1;
     }
     int status = 1;
-    if (!initConfig()) {
-        warn(L"Use a writable folder and check settings.txt and custom.txt for invalid lines. Use "
+    if (!initConfig() || !loadModes()) {
+        warn(L"Use a writable folder and check settings.txt, custom.txt and modes.txt for invalid "
+             L"lines. Use "
              L"plain English text.");
         goto done;
     }
     WNDCLASSW wc = {0};
     wc.lpfnWndProc = handler;
     wc.hInstance = inst;
-    wc.lpszClassName = L"EDCChatTray";
+    wc.lpszClassName = L"AKSChatTray";
     taskbar = RegisterWindowMessageW(L"TaskbarCreated");
     if (!RegisterClassW(&wc))
         goto done;
@@ -339,6 +582,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR args, int show) {
         warn(L"Windows could not activate autocorrect. Please restart the app.");
         goto done;
     }
+    SetTimer(window, 3, 30000, NULL);
     MSG m;
     BOOL result;
     while ((result = GetMessageW(&m, NULL, 0, 0)) > 0) {
@@ -357,6 +601,7 @@ done:
         Shell_NotifyIconW(NIM_DELETE, &icon);
     if (window && IsWindow(window))
         DestroyWindow(window);
+    discardDraft();
     free(engine);
     CloseHandle(lock);
     return status;

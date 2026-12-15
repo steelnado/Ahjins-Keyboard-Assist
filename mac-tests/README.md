@@ -1,4 +1,4 @@
-Run these checks in this directory on macOS. They use fixed synthetic input and local fields only. Electron routes both output paths to its own renderer without passing through the system event tap. The checks do not interact with Discord or require access to other apps.
+Run these checks in this directory on macOS. They use fixed synthetic input and local fields only. Electron routes test output to its own renderer without passing through the system event tap. The checks do not interact with Discord or require access to other apps.
 
     clang -mmacosx-version-min=13.0 -fobjc-arc -O2 -framework Cocoa -framework Carbon -framework ServiceManagement -framework ApplicationServices native.m -o native
     ./native

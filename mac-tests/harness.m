@@ -1,7 +1,7 @@
 #include <node_api.h>
 #import <Cocoa/Cocoa.h>
 static void deliver(CGEventTapProxy p, CGEventRef e);
-static void localPost(CGEventTapLocation loc,CGEventRef e);
+static void localPost(CGEventTapLocation loc, CGEventRef e);
 #define CGEventTapPostEvent deliver
 #define CGEventPost localPost
 #define main edcMain
@@ -9,46 +9,89 @@ static void localPost(CGEventTapLocation loc,CGEventRef e);
 #undef main
 // Only deliver to this test process's own in-memory editor.
 static NSResponder *editor;
-static NSView *findEditor(NSView *v){if([NSStringFromClass(v.class) containsString:@"RenderWidgetHostView"])return v;for(NSView *node in v.subviews){NSView *hit=findEditor(node);if(hit)return hit;}return nil;}
-static void deliver(CGEventTapProxy p,CGEventRef e) {
-    NSEvent *k=[NSEvent eventWithCGEvent:e];
-    if(k.type==NSEventTypeKeyDown)[editor keyDown:k];
-    else if(k.type==NSEventTypeKeyUp)[editor keyUp:k];
+static NSView *findEditor(NSView *v) {
+    if ([NSStringFromClass(v.class) containsString:@"RenderWidgetHostView"])
+        return v;
+    for (NSView *node in v.subviews) {
+        NSView *hit = findEditor(node);
+        if (hit)
+            return hit;
+    }
+    return nil;
 }
-static void localPost(CGEventTapLocation loc,CGEventRef e){
-    if(CGEventGetIntegerValueField(e,kCGEventSourceUserData)!=marker)abort();
-    if(CGEventGetType(e)==kCGEventKeyDown&&!handleKey(NULL,e,deliver))abort();
-    deliver(NULL,e);
+static void deliver(CGEventTapProxy p, CGEventRef e) {
+    NSEvent *k = [NSEvent eventWithCGEvent:e];
+    if (k.type == NSEventTypeKeyDown)
+        [editor keyDown:k];
+    else if (k.type == NSEventTypeKeyUp)
+        [editor keyUp:k];
+}
+static void localPost(CGEventTapLocation loc, CGEventRef e) {
+    if (CGEventGetIntegerValueField(e, kCGEventSourceUserData) != marker)
+        abort();
+    if (CGEventGetType(e) == kCGEventKeyDown && !handleKey(NULL, e, deliver))
+        abort();
+    deliver(NULL, e);
+}
+static void sendLocal(pid_t pid, CGEventRef event) {
+    deliver(NULL, event);
 }
 static napi_value run(napi_env env, napi_callback_info info) {
-    napi_value args[3], result;size_t count=3;
-    napi_get_cb_info(env,info,&count,args,NULL,NULL);
-    bool compat=false; napi_get_value_bool(env,args[2],&compat); compatibility=compat; void *data=NULL;size_t len=0;
-    napi_get_buffer_info(env,args[0],&data,&len);
-    if(!data||len!=sizeof(void*))return NULL;
-    NSView *v=(__bridge NSView *)*(void**)data;
-    NSView *found=findEditor(v.window.contentView); if(found)[v.window makeFirstResponder:found]; editor=v.window.firstResponder;
-    if(!editor)return NULL;
-    char text[200]={0};
-    napi_get_value_string_utf8(env,args[1],text,sizeof(text),&len);
-    if(!engine){prepareKeys();engine=build("edc",5,1);}
-    reset(&token);
-    for(size_t j=0;j<len;j++){
-        UniChar c=text[j]=='\b'?127:text[j];
-        for(int d=1;d>=0;d--) {
-            CGEventRef e=CGEventCreateKeyboardEvent(NULL,strokes[c].code,d);
-            CGEventSetFlags(e,strokes[c].shifted?kCGEventFlagMaskShift:0); CGEventKeyboardSetUnicodeString(e,1,&c);
-            if(!d||handleKey(NULL,e,deliver))deliver(NULL,e);
+    napi_value args[3], result;
+    size_t count = 3;
+    napi_get_cb_info(env, info, &count, args, NULL, NULL);
+    int32_t style = 0;
+    napi_get_value_int32(env, args[2], &style);
+    void *data = NULL;
+    size_t len = 0;
+    napi_get_buffer_info(env, args[0], &data, &len);
+    if (!data || len != sizeof(void *))
+        return NULL;
+    NSView *v = (__bridge NSView *)*(void **)data;
+    NSView *found = findEditor(v.window.contentView);
+    if (found)
+        [v.window makeFirstResponder:found];
+    editor = v.window.firstResponder;
+    if (!editor)
+        return NULL;
+    char text[200] = {0};
+    napi_get_value_string_utf8(env, args[1], text, sizeof(text), &len);
+    if (!engine) {
+        prepareKeys();
+        engine = build("edc", 5, 1);
+        FILE *f = tmpfile();
+        fputs(defaultModes, f);
+        rewind(f);
+        if (!readStyles(f))
+            abort();
+    }
+    writingMode(style);
+    for (size_t j = 0; j < len; j++) {
+        UniChar c = text[j] == '\b' ? 127 : text[j];
+        for (int d = 1; d >= 0; d--) {
+            CGEventRef e = CGEventCreateKeyboardEvent(NULL, strokes[c].code, d);
+            CGEventSetFlags(e, strokes[c].shifted ? kCGEventFlagMaskShift : 0);
+            CGEventKeyboardSetUnicodeString(e, 1, &c);
+            if (d && draftKey(c, 1000 + j) != PASS_KEY)
+                abort();
+            deliver(NULL, e);
             CFRelease(e);
         }
     }
-    napi_create_string_utf8(env,NSStringFromClass(editor.class).UTF8String,NAPI_AUTO_LENGTH,&result);
-    editor=nil;
+    if (draftKey('\r', 2000) != SCHEDULE_REWRITE)
+        abort();
+    Rewrite rewriteResult = {0};
+    if (finishDraft(2999, 1, &rewriteResult) || !finishDraft(3000, 1, &rewriteResult))
+        abort();
+    if (!sendComposition(0, &rewriteResult, sendLocal))
+        abort();
+    napi_create_string_utf8(env, NSStringFromClass(editor.class).UTF8String, NAPI_AUTO_LENGTH, &result);
+    editor = nil;
     return result;
 }
-static napi_value init(napi_env env,napi_value exports){
+static napi_value init(napi_env env, napi_value exports) {
     napi_value fn;
-    napi_create_function(env,"run",NAPI_AUTO_LENGTH,run,NULL,&fn);
+    napi_create_function(env, "run", NAPI_AUTO_LENGTH, run, NULL, &fn);
     return fn;
 }
-NAPI_MODULE(edctest,init)
+NAPI_MODULE(edctest, init)

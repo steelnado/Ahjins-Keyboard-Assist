@@ -22,10 +22,31 @@ static SHORT testLocks(int k) {
     (void)k;
     return 0;
 }
+static int sentCount;
 static UINT testSend(UINT n, INPUT *events, int size) {
     assert(size == sizeof(INPUT) && n % 2 == 0);
     if (shouldFail)
         return 0;
+    if (events[n - 2].ki.wVk == VK_RETURN) {
+        UINT i = 0;
+        if (events[0].ki.wVk == VK_SHIFT) {
+            UINT left = 0;
+            i = 1;
+            while (i < n && events[i].ki.wVk == VK_LEFT) {
+                left++;
+                i += 2;
+            }
+            assert(events[i].ki.wVk == VK_SHIFT);
+            int size = GetWindowTextLengthW(activeTestField);
+            assert(size >= (int)left);
+            SendMessageW(activeTestField, EM_SETSEL, size - left, size);
+            i++;
+        }
+        for (; i < n - 2; i += 2)
+            SendMessageW(activeTestField, WM_CHAR, events[i].ki.wScan, 1);
+        sentCount++;
+        return n;
+    }
     for (UINT i = 0; i < n; i += 2) {
         KEYBDINPUT k = events[i].ki;
         SendMessageW(activeTestField, WM_CHAR, k.wVk ? k.wVk : k.wScan, 1);
@@ -36,6 +57,7 @@ static UINT testSend(UINT n, INPUT *events, int size) {
 #define GetAsyncKeyState testAsync
 #define GetKeyState testLocks
 #define SendInput testSend
+#define GetForegroundWindow() activeTestField
 #define wWinMain testAppMain
 #include "app.c"
 #undef wWinMain
@@ -247,6 +269,77 @@ static void verifyField(const char *wanted) {
     }
     SetWindowTextW(activeTestField, L"");
 }
+static void modeTest(HWND second) {
+    FILE *file = tmpfile();
+    assert(file);
+    fputs(defaultModes, file);
+    rewind(file);
+    assert(readStyles(file));
+    assert(styles.count == 2);
+    window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 10, 10, NULL, NULL,
+                             GetModuleHandleW(NULL), NULL);
+    assert(window);
+    // A genuine user32 timer and a hidden field. All outputs stay inside the test.
+    activeTestField = field;
+    focus = field;
+    writingMode(BARD);
+    uint64_t start = GetTickCount64();
+    typeSample("hi how are u\r");
+    holding = 0;
+    assert(draft.pending && !sentCount);
+    char got[128];
+    GetWindowTextA(field, got, 128);
+    assert(!strcmp(got, "hi how are u"));
+    MSG m;
+    while (GetTickCount64() - start < 2500 && !sentCount) {
+        if (PeekMessageW(&m, window, WM_TIMER, WM_TIMER, PM_REMOVE))
+            commitDraft();
+        Sleep(5);
+    }
+    uint64_t duration = GetTickCount64() - start;
+    assert(sentCount == 1 && duration >= 1000 && duration < 2500);
+    printf("Windows timed send after %llu ms\n", (unsigned long long)duration);
+    verifyField("Good morrow! How dost thou fare?");
+    for (int mode = 1; mode < FIRST_CUSTOM + styles.count; mode++) {
+        writingMode(mode);
+        typeSample("hi how are u\r");
+        holding = 0;
+        assert(draft.pending);
+        draft.due = GetTickCount64();
+        commitDraft();
+        char wanted[AKS_OUT];
+        assert(rewrite(mode, "hi how are u", wanted));
+        verifyField(wanted);
+    }
+    assert(sentCount == FIRST_CUSTOM + styles.count);
+    int n = sentCount;
+    writingMode(FORMAL);
+    typeSample("hi\r");
+    holding = 0;
+    activeTestField = second;
+    draft.due = GetTickCount64();
+    commitDraft();
+    activeTestField = field;
+    verifyField("hi");
+    assert(n == sentCount);
+    typeSample("hi\r");
+    holding = 0;
+    typeSample("\x1b");
+    commitDraft();
+    assert(!draft.pending && sentCount == n);
+    verifyField("hi");
+    typeSample("hi\r");
+    holding = 0;
+    typeSample(" there");
+    commitDraft();
+    verifyField("hi there");
+    assert(!draft.pending && sentCount == n);
+    writingMode(0);
+    DestroyWindow(window);
+    window = NULL;
+    puts("All styles, cancellation, draft preservation and field switches passed.");
+}
+
 static void processTest(void) {
     engine = build("edc", 5, 1);
     assert(engine);
@@ -283,6 +376,7 @@ static void processTest(void) {
     verifyField("ik ix ");
     assert(!token.n);
     DestroyWindow(activeTestField);
+    modeTest(second);
     DestroyWindow(second);
     free(engine);
     engine = NULL;

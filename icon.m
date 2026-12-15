@@ -67,8 +67,8 @@ int main(void) {
     @autoreleasepool {
         for (NSNumber *size in @[ @16, @32, @128, @256, @512 ]) {
             int n = size.intValue;
-            render(n, [NSString stringWithFormat:@"EDC.iconset/icon_%dx%d.png", n, n]);
-            render(2 * n, [NSString stringWithFormat:@"EDC.iconset/icon_%dx%d@2x.png", n, n]);
+            render(n, [NSString stringWithFormat:@"AKS.iconset/icon_%dx%d.png", n, n]);
+            render(2 * n, [NSString stringWithFormat:@"AKS.iconset/icon_%dx%d@2x.png", n, n]);
         }
     }
     return 0;

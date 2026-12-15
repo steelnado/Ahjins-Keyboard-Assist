@@ -19,7 +19,58 @@ static int seed(const char *path, const char *text) {
     int rc = close(fd);
     return !rc && written == (ssize_t)n;
 }
-#include "config.h"
+#include "draft.h"
+static char modesFile[PATH_MAX];
+static NSMenu *writingMenu;
+static NSMenuItem *writingItem;
+static pid_t draftPID;
+static BOOL heldReturn;
+static BOOL loadModes(void) {
+    return seed(modesFile, defaultModes) && readStyles(fopen(modesFile, "rb"));
+}
+static uint64_t msClock(void) {
+    return (uint64_t)(NSProcessInfo.processInfo.systemUptime * 1000.0);
+}
+static pid_t frontPID(void) {
+    return NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+}
+static BOOL canEdit(pid_t pid) {
+    if (pid <= 0 || frontPID() != pid || IsSecureEventInputEnabled())
+        return NO;
+    NSString *name = NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier.lowercaseString;
+    if (!name)
+        return NO;
+    for (NSString *s in @[
+             @"terminal", @"iterm", @"wezterm", @"alacritty", @"kitty", @"ghostty", @"1password",
+             @"bitwarden", @"keychainaccess"
+         ])
+        if ([name containsString:s])
+            return NO;
+    return YES;
+}
+// Guard the send with the focused accessibility element when macOS exposes it.
+// Never fetch the field's content or read the system clipboard.
+static id inputElement(pid_t pid) {
+    AXUIElementRef app = AXUIElementCreateApplication(pid);
+    if (!app)
+        return nil;
+    AXUIElementSetMessagingTimeout(app, 0.075);
+    CFTypeRef el = NULL;
+    AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute, &el);
+    CFRelease(app);
+    return CFBridgingRelease(el);
+}
+static BOOL protectedElement(id element) {
+    if (!element)
+        return NO;
+    AXUIElementRef el = (__bridge AXUIElementRef)element;
+    AXUIElementSetMessagingTimeout(el, 0.075);
+    CFTypeRef type = NULL;
+    AXUIElementCopyAttributeValue(el, kAXSubroleAttribute, &type);
+    NSString *subrole = CFBridgingRelease(type);
+    return [subrole isEqualToString:@"AXSecureTextField"];
+}
+
 static BOOL useDirectory(NSURL *directory) {
     NSFileManager *fm = NSFileManager.defaultManager;
     if (![fm createDirectoryAtURL:directory withIntermediateDirectories:YES attributes:nil error:nil])
@@ -29,7 +80,10 @@ static BOOL useDirectory(NSURL *directory) {
     if (![s getFileSystemRepresentation:settings maxLength:sizeof(settings)] ||
         ![f getFileSystemRepresentation:fixes maxLength:sizeof(fixes)])
         return NO;
-    return initConfig();
+    NSURL *m = [directory URLByAppendingPathComponent:@"modes.txt"];
+    if (![m getFileSystemRepresentation:modesFile maxLength:sizeof(modesFile)])
+        return NO;
+    return initConfig() && loadModes();
 }
 
 static const int64_t marker = 0x45444332;
@@ -43,17 +97,21 @@ static NSStatusItem *statusItem;
 static NSMenuItem *pauseItem, *permissionItem, *loginItem;
 static void refresh(void) {
     BOOL ready = tap && CGEventTapIsEnabled(tap);
-    statusItem.button.title = (!ready ? @"EDC !" : paused ? @"EDC Ⅱ" : @"EDC");
-    statusItem.button.toolTip = (!ready   ? @"EDC needs Accessibility access"
+    statusItem.button.title = (!ready ? @"AKS !" : paused ? @"AKS Ⅱ" : @"AKS");
+    statusItem.button.toolTip = (!ready   ? @"AKS needs Accessibility access"
                                  : paused ? @"Autocorrect paused"
-                                          : @"EDC Autocorrect");
+                                          : @"Ahjin’s Keyboard Assist");
+    if (ready && !paused && writing)
+        statusItem.button.title = draft.pending ? @"AKS · 1s" : @"AKS ✦";
+    if (writingItem)
+        writingItem.title = [NSString stringWithFormat:@"Writing Mode · %s", styleName(writing)];
     permissionItem.hidden = ready;
     compatItem.state = compatibility ? NSControlStateValueOn : NSControlStateValueOff;
     pauseItem.enabled = ready;
     pauseItem.title = paused ? @"Resume Autocorrect" : @"Pause Autocorrect";
 }
 static void toggle(void) {
-    reset(&token);
+    discardDraft();
     paused = !paused;
     refresh();
 }
@@ -71,7 +129,8 @@ static void prepareKeys(void) {
     memset(strokes, 0, sizeof(strokes));
     memset(layoutChars, 0, sizeof(layoutChars));
     TISInputSourceRef current = TISCopyCurrentKeyboardLayoutInputSource();
-    CFDataRef data = current ? TISGetInputSourceProperty(current, kTISPropertyUnicodeKeyLayoutData) : NULL;
+    CFDataRef data =
+        current ? TISGetInputSourceProperty(current, kTISPropertyUnicodeKeyLayoutData) : NULL;
     if (data) {
         const UCKeyboardLayout *map = (const UCKeyboardLayout *)CFDataGetBytePtr(data);
         UInt32 keyboard = LMGetKbdType();
@@ -80,8 +139,9 @@ static void prepareKeys(void) {
                 UInt32 dead = 0;
                 UniChar chars[8];
                 UniCharCount n = 0;
-                OSStatus err = UCKeyTranslate(map, code, kUCKeyActionDown, shift ? shiftKey >> 8 : 0,
-                                             keyboard, kUCKeyTranslateNoDeadKeysMask, &dead, 8, &n, chars);
+                OSStatus err =
+                    UCKeyTranslate(map, code, kUCKeyActionDown, shift ? shiftKey >> 8 : 0, keyboard,
+                                   kUCKeyTranslateNoDeadKeysMask, &dead, 8, &n, chars);
                 if (err || n != 1 || chars[0] < 32 || chars[0] >= 127)
                     continue;
                 layoutChars[shift][code] = (char)chars[0];
@@ -97,12 +157,14 @@ static void prepareKeys(void) {
         kVK_ANSI_H, kVK_ANSI_I, kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L, kVK_ANSI_M, kVK_ANSI_N,
         kVK_ANSI_O, kVK_ANSI_P, kVK_ANSI_Q, kVK_ANSI_R, kVK_ANSI_S, kVK_ANSI_T, kVK_ANSI_U,
         kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X, kVK_ANSI_Y, kVK_ANSI_Z};
-    for (int j=0;j<26;j++) {
-        if(!strokes['a'+j].available) strokes['a'+j] = (Stroke){letters[j],NO,YES};
-        if(!strokes['A'+j].available) strokes['A'+j] = (Stroke){letters[j],YES,YES};
+    for (int j = 0; j < 26; j++) {
+        if (!strokes['a' + j].available)
+            strokes['a' + j] = (Stroke){letters[j], NO, YES};
+        if (!strokes['A' + j].available)
+            strokes['A' + j] = (Stroke){letters[j], YES, YES};
     }
-    strokes[32] = (Stroke){kVK_Space,NO,YES};
-    strokes[127] = (Stroke){kVK_Delete,NO,YES};
+    strokes[32] = (Stroke){kVK_Space, NO, YES};
+    strokes[127] = (Stroke){kVK_Delete, NO, YES};
     reset(&token);
 }
 
@@ -135,7 +197,8 @@ static BOOL sendEdit(CGEventTapProxy proxy, const Edit *edit, Emit emit) {
             UniChar ch = del ? 0x7f : (unsigned char)edit->insert[i - edit->erase];
             CGEventRef event = keyEvent(ch, down);
             if (!event) {
-                for (size_t j = 0; j < count; j++) CFRelease(batch[j]);
+                for (size_t j = 0; j < count; j++)
+                    CFRelease(batch[j]);
                 return NO;
             }
             batch[count++] = event;
@@ -193,6 +256,102 @@ static void queueKey(CGEventTapProxy proxy, CGEventRef event) {
     (void)proxy;
     CGEventPost(kCGSessionEventTap, event);
 }
+// One batch selects exactly the typed suffix and replaces it, then presses Return.
+// Letters use the active layout. The app never selects an entire document.
+typedef void (*DispatchKey)(pid_t, CGEventRef);
+static BOOL sendComposition(pid_t pid, const Rewrite *r, DispatchKey send) {
+    size_t n = strlen(r->text), size = 2 * (r->erase + n + 1);
+    CGEventRef *events = calloc(size, sizeof(CGEventRef));
+    if (!events)
+        return NO;
+    BOOL ok = YES;
+    for (size_t i = 0; i < size; i++) {
+        size_t j = i / 2;
+        BOOL down = !(i & 1);
+        if (j < r->erase || j == r->erase + n) {
+            BOOL left = j < r->erase;
+            CGEventRef ev = CGEventCreateKeyboardEvent(NULL, left ? kVK_LeftArrow : kVK_Return, down);
+            if (ev) {
+                CGEventSetFlags(ev, left ? (kCGEventFlagMaskShift | kCGEventFlagMaskNumericPad |
+                                            kCGEventFlagMaskSecondaryFn)
+                                         : 0);
+                CGEventSetIntegerValueField(ev, kCGEventSourceUserData, marker);
+                UniChar u = left ? NSLeftArrowFunctionKey : '\r';
+                CGEventKeyboardSetUnicodeString(ev, 1, &u);
+            }
+            events[i] = ev;
+        } else
+            events[i] = keyEvent((unsigned char)r->text[j - r->erase], down);
+        if (!events[i]) {
+            ok = NO;
+            break;
+        }
+    }
+    if (ok && send == CGEventPostToPid)
+        ok = canEdit(pid);
+    if (ok)
+        for (size_t i = 0; i < size; i++)
+            send(pid, events[i]);
+    for (size_t i = 0; i < size; i++)
+        if (events[i])
+            CFRelease(events[i]);
+    free(events);
+    return ok;
+}
+static uint64_t generation;
+static void updateIndicator(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      refresh();
+    });
+}
+static void waitForRewrite(pid_t pid) {
+    uint64_t idNumber = ++generation;
+    updateIndicator();
+    // Do AX lookups outside the event callback so Enter can return immediately.
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (!draft.pending || idNumber != generation || !canEdit(pid)) {
+          if (idNumber == generation)
+              discardDraft();
+          refresh();
+          return;
+      }
+      id original = inputElement(pid);
+      if (protectedElement(original)) {
+          discardDraft();
+          refresh();
+          return;
+      }
+      uint64_t now = msClock();
+      uint64_t remaining = draft.due > now ? draft.due - now : 0;
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (remaining + 2) * NSEC_PER_MSEC),
+                     dispatch_get_main_queue(), ^{
+                       if (idNumber != generation)
+                           return;
+                       if (!draft.pending) {
+                           refresh();
+                           return;
+                       }
+                       id current = inputElement(pid);
+                       BOOL same = canEdit(pid) && !paused && !protectedElement(current) &&
+                                   ((!original && !current) ||
+                                    (original && current && [original isEqual:current]));
+                       CGEventFlags held =
+                           CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
+                       if (held & (kCGEventFlagMaskShift | kCGEventFlagMaskCommand |
+                                   kCGEventFlagMaskControl | kCGEventFlagMaskAlternate))
+                           same = NO;
+                       Rewrite r = {0};
+                       if (finishDraft(msClock(), same, &r)) {
+                           if (!sendComposition(pid, &r, CGEventPostToPid))
+                               NSBeep();
+                       } else if (same)
+                           NSBeep();
+                       discardDraft();
+                       refresh();
+                     });
+    });
+}
+
 static BOOL handleKey(CGEventTapProxy proxy, CGEventRef event, Emit emit) {
     if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) == marker)
         return YES;
@@ -205,19 +364,50 @@ static BOOL handleKey(CGEventTapProxy proxy, CGEventRef event, Emit emit) {
             toggle();
         return NO;
     }
+    if (writing && (key == kVK_Return || key == kVK_ANSI_KeypadEnter) && heldReturn &&
+        CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat))
+        return NO;
     if (paused || !engine)
         return YES;
     if ((mods & ~kCGEventFlagMaskShift) || (mods && (key == kVK_Tab || key == kVK_Delete))) {
-        reset(&token);
+        discardDraft();
         return YES;
     }
     CGEventTimestamp now = CGEventGetTimestamp(event);
     pid_t pid = (pid_t)CGEventGetIntegerValueField(event, kCGEventTargetUnixProcessID);
-    if ((now > previous && now - previous > 10000000000ULL) || (pid > 0 && activePid > 0 && activePid != pid))
+    if ((now > previous && now - previous > 10000000000ULL) ||
+        (pid > 0 && activePid > 0 && activePid != pid))
         reset(&token);
-    if (pid > 0) activePid = pid;
+    if (pid > 0)
+        activePid = pid;
     previous = now;
     int c = translateKey(event, key);
+    if (writing) {
+        if (c == '\r' && mods) {
+            discardDraft();
+            return YES;
+        }
+        pid_t front = frontPID();
+        if (front != draftPID) {
+            discardDraft();
+            draftPID = front;
+        }
+        if (c < 0 && key != kVK_Escape) {
+            discardDraft();
+            return YES;
+        }
+        if (!draft.len && !draft.blocked && !canEdit(front))
+            return YES;
+        BOOL pending = draft.pending;
+        int result = draftKey(key == kVK_Escape ? 27 : c, msClock());
+        if (result == SCHEDULE_REWRITE)
+            waitForRewrite(front);
+        else if (pending && !draft.pending)
+            updateIndicator();
+        if (result != PASS_KEY && c == '\r')
+            heldReturn = YES;
+        return result == PASS_KEY;
+    }
     if (c < 0) {
         reset(&token);
         return YES;
@@ -227,7 +417,10 @@ static BOOL handleKey(CGEventTapProxy proxy, CGEventRef event, Emit emit) {
         return YES;
     if (compatibility && emit == CGEventTapPostEvent && op.boundary != '\r' && op.boundary != '\t') {
         CGEventRef separator = op.boundary ? CGEventCreateCopy(event) : NULL;
-        if (op.boundary && !separator) { reset(&token); return YES; }
+        if (op.boundary && !separator) {
+            reset(&token);
+            return YES;
+        }
         if (separator) {
             CGEventSetIntegerValueField(separator, kCGEventSourceUserData, marker);
             if (CGEventGetIntegerValueField(separator, kCGEventSourceUserData) != marker) {
@@ -238,10 +431,12 @@ static BOOL handleKey(CGEventTapProxy proxy, CGEventRef event, Emit emit) {
         }
         BOOL done = sendEdit(proxy, &op, queueKey);
         if (separator) {
-            if (done) queueKey(proxy, separator);
+            if (done)
+                queueKey(proxy, separator);
             CFRelease(separator);
         }
-        if (!done) reset(&token);
+        if (!done)
+            reset(&token);
         return !done;
     }
     if (!sendEdit(proxy, &op, emit)) {
@@ -253,14 +448,24 @@ static BOOL handleKey(CGEventTapProxy proxy, CGEventRef event, Emit emit) {
 static CGEventRef onInput(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *context) {
     (void)context;
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
-        reset(&token);
+        discardDraft();
         if (type == kCGEventTapDisabledByTimeout && tap)
             CGEventTapEnable(tap, true);
         refresh();
         return event;
     }
+    if (type == kCGEventKeyUp) {
+        if (heldReturn && CGEventGetIntegerValueField(event, kCGEventSourceUserData) != marker) {
+            CGKeyCode code = (CGKeyCode)CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
+            if (code == kVK_Return || code == kVK_ANSI_KeypadEnter) {
+                heldReturn = NO;
+                return NULL;
+            }
+        }
+        return event;
+    }
     if (type != kCGEventKeyDown || IsSecureEventInputEnabled()) {
-        reset(&token);
+        discardDraft();
         return event;
     }
     return handleKey(proxy, event, CGEventTapPostEvent) ? event : NULL;
@@ -284,8 +489,9 @@ static BOOL startTap(void) {
     if (tap && CGEventTapIsEnabled(tap))
         return YES;
     stopTap();
-    CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventLeftMouseDown) |
-                       CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventOtherMouseDown);
+    CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp) |
+                       CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventRightMouseDown) |
+                       CGEventMaskBit(kCGEventOtherMouseDown);
     tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask,
                            onInput, NULL);
     if (!tap)
@@ -307,11 +513,11 @@ static void alert(NSString *title, NSString *detail) {
     [NSApp activateIgnoringOtherApps:YES];
     [a runModal];
 }
-@interface EDCApp : NSObject <NSApplicationDelegate, NSMenuDelegate>
+@interface AKSApp : NSObject <NSApplicationDelegate, NSMenuDelegate>
 @property(nonatomic, strong) NSURL *directory;
 @property(nonatomic, strong) NSTimer *retry;
 @end
-@implementation EDCApp
+@implementation AKSApp
 - (NSMenuItem *)add:(NSString *)title action:(SEL)action {
     NSMenuItem *item = [statusItem.menu addItemWithTitle:title action:action keyEquivalent:@""];
     item.target = self;
@@ -321,28 +527,55 @@ static void alert(NSString *title, NSString *detail) {
     NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
                                                           inDomains:NSUserDomainMask]
                          .firstObject;
-    self.directory = [support URLByAppendingPathComponent:@"EDC Autocorrect" isDirectory:YES];
+    self.directory = [support URLByAppendingPathComponent:@"AKS" isDirectory:YES];
+    NSFileManager *fm = NSFileManager.defaultManager;
+    if (![fm fileExistsAtPath:self.directory.path]) {
+        [fm createDirectoryAtURL:self.directory
+            withIntermediateDirectories:YES
+                             attributes:nil
+                                  error:nil];
+        NSURL *old = [support URLByAppendingPathComponent:@"EDC Autocorrect" isDirectory:YES];
+        for (NSString *name in @[ @"settings.txt", @"custom.txt" ])
+            [fm copyItemAtURL:[old URLByAppendingPathComponent:name]
+                        toURL:[self.directory URLByAppendingPathComponent:name]
+                        error:nil];
+    }
     if (!useDirectory(self.directory)) {
-        alert(@"Check your EDC settings", @"Make sure settings.txt and custom.txt are readable and "
-                                          @"contain valid rules. The settings folder will open now.");
+        alert(@"Check your AKS settings",
+              @"Make sure settings.txt, custom.txt and modes.txt are readable and "
+              @"contain valid rules. The settings folder will open now.");
         [self openFolder:nil];
         [NSApp terminate:nil];
         return;
     }
     prepareKeys();
-    [NSDistributedNotificationCenter.defaultCenter addObserver:self
-                                                     selector:@selector(layoutChanged:)
-                                                         name:(__bridge NSString *)kTISNotifySelectedKeyboardInputSourceChanged
-                                                       object:nil];
+    [NSDistributedNotificationCenter.defaultCenter
+        addObserver:self
+           selector:@selector(layoutChanged:)
+               name:(__bridge NSString *)kTISNotifySelectedKeyboardInputSourceChanged
+             object:nil];
     statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
-    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"EDC Autocorrect"];
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Ahjin’s Keyboard Assist"];
     statusItem.menu = menu;
     menu.delegate = self;
     menu.autoenablesItems = NO;
-    [self add:@"EDC Autocorrect 2.1" action:NULL].enabled = NO;
+    [NSTimer scheduledTimerWithTimeInterval:30
+                                    repeats:YES
+                                      block:^(NSTimer *timer) {
+                                        (void)timer;
+                                        if (draft.changed && msClock() > draft.changed + 180000)
+                                            discardDraft();
+                                      }];
+    [self add:@"Ahjin’s Keyboard Assist 3.0" action:NULL].enabled = NO;
     compatibility = [NSUserDefaults.standardUserDefaults boolForKey:@"UseSessionQueue"];
     permissionItem = [self add:@"Enable Accessibility…" action:@selector(grant:)];
     pauseItem = [self add:@"Pause Autocorrect" action:@selector(togglePause:)];
+    writingItem = [self add:@"Writing Mode" action:NULL];
+    writingMenu = [[NSMenu alloc] initWithTitle:@"Writing Mode"];
+    writingItem.submenu = writingMenu;
+    writingItem.enabled = YES;
+    [self rebuildModes];
+    [self add:@"Preview a Rewrite…" action:@selector(previewStyle:)];
     compatItem = [self add:@"Compatibility Mode" action:@selector(changeMode:)];
     [self add:@"Test Typing…" action:@selector(testTyping:)];
     pauseItem.keyEquivalent = @"p";
@@ -352,7 +585,7 @@ static void alert(NSString *title, NSString *detail) {
     [self add:@"Reload Settings and Custom Words" action:@selector(reload:)];
     loginItem = [self add:@"Open at Login" action:@selector(login:)];
     [menu addItem:NSMenuItem.separatorItem];
-    [self add:@"Quit EDC Autocorrect" action:@selector(quit:)];
+    [self add:@"Quit Ahjin’s Keyboard Assist" action:@selector(quit:)];
     [NSWorkspace.sharedWorkspace.notificationCenter
         addObserver:self
            selector:@selector(clear:)
@@ -361,10 +594,11 @@ static void alert(NSString *title, NSString *detail) {
     refresh();
     if (!startTap()) {
         NSAlert *a = [NSAlert new];
-        a.messageText = @"Allow EDC to correct typing";
-        a.informativeText = @"In Privacy & Security → Accessibility, enable EDC Autocorrect. Use + to "
-                            @"add this copy if needed. If the old version is listed, remove it and add "
-                            @"this version. Corrections stay local. Control–Option–P pauses EDC.";
+        a.messageText = @"Allow AKS to correct typing";
+        a.informativeText =
+            @"In Privacy & Security → Accessibility, enable Ahjin’s Keyboard Assist. Use + to "
+            @"add this copy if needed. If the old version is listed, remove it and add "
+            @"this version. Corrections stay local. Control–Option–P pauses AKS.";
         [a addButtonWithTitle:@"Open Settings"];
         [a addButtonWithTitle:@"Later"];
         [NSApp activateIgnoringOtherApps:YES];
@@ -397,11 +631,97 @@ static void alert(NSString *title, NSString *detail) {
                                                      }
                                                    }];
 }
+- (void)rebuildModes {
+    [writingMenu removeAllItems];
+    for (int i = 0; i < FIRST_CUSTOM + styles.count; i++) {
+        NSMenuItem *item = [writingMenu addItemWithTitle:[NSString stringWithUTF8String:styleName(i)]
+                                                  action:@selector(chooseStyle:)
+                                           keyEquivalent:@""];
+        item.target = self;
+        item.tag = i;
+        item.state = writing == i ? NSControlStateValueOn : NSControlStateValueOff;
+        if (!i)
+            [writingMenu addItem:NSMenuItem.separatorItem];
+    }
+    [writingMenu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *edit = [writingMenu addItemWithTitle:@"Edit Custom Modes…"
+                                              action:@selector(editStyles:)
+                                       keyEquivalent:@""];
+    edit.target = self;
+    [writingMenu addItemWithTitle:@"Enter rewrites and sends after 1 second"
+                           action:NULL
+                    keyEquivalent:@""]
+        .enabled = NO;
+    refresh();
+}
+- (void)chooseStyle:(NSMenuItem *)sender {
+    writingMode(writing == sender.tag ? 0 : (int)sender.tag);
+    [self rebuildModes];
+}
+- (void)editStyles:(id)sender {
+    [NSWorkspace.sharedWorkspace openURL:[self.directory URLByAppendingPathComponent:@"modes.txt"]];
+}
+- (void)previewStyle:(id)sender {
+    BOOL before = paused;
+    paused = YES;
+    discardDraft();
+    refresh();
+    NSAlert *a = [NSAlert new];
+    a.messageText = @"Preview a rewrite";
+    a.informativeText = @"Try a message in any style. This preview never sends.";
+    NSView *panel = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 410, 170)];
+    NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 137, 406, 28)];
+    field.stringValue = @"hi how are u";
+    NSPopUpButton *popup = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(-2, 96, 298, 32)
+                                                      pullsDown:NO];
+    for (int i = 1; i < FIRST_CUSTOM + styles.count; i++)
+        [popup addItemWithTitle:[NSString stringWithUTF8String:styleName(i)]];
+    [popup selectItemAtIndex:(writing ? writing : FORMAL) - 1];
+    NSTextField *result = [NSTextField wrappingLabelWithString:@""];
+    result.frame = NSMakeRect(0, 0, 406, 86);
+    result.selectable = YES;
+    result.font = [NSFont systemFontOfSize:15 weight:NSFontWeightMedium];
+    [panel addSubview:field];
+    [panel addSubview:popup];
+    [panel addSubview:result];
+    void (^render)(void) = ^{
+      char out[AKS_OUT];
+      result.stringValue =
+          rewrite((int)popup.indexOfSelectedItem + 1, field.stringValue.UTF8String, out)
+              ? [NSString stringWithUTF8String:out]
+              : @"Enter a short English message.";
+    };
+    render();
+    NSTimer *timer = [NSTimer timerWithTimeInterval:0.15
+                                            repeats:YES
+                                              block:^(NSTimer *t) {
+                                                (void)t;
+                                                render();
+                                              }];
+    [NSRunLoop.mainRunLoop addTimer:timer forMode:NSModalPanelRunLoopMode];
+    a.accessoryView = panel;
+    a.window.initialFirstResponder = field;
+    [a addButtonWithTitle:@"Use Mode & Auto-Send"];
+    [a addButtonWithTitle:@"Close"];
+    [NSApp activateIgnoringOtherApps:YES];
+    NSModalResponse response = [a runModal];
+    [timer invalidate];
+    paused = before;
+    if (response == NSAlertFirstButtonReturn) {
+        writingMode((int)popup.indexOfSelectedItem + 1);
+        paused = NO;
+        [self rebuildModes];
+    }
+    refresh();
+}
+
 - (void)layoutChanged:(id)sender {
     prepareKeys();
+    discardDraft();
 }
 - (void)clear:(id)sender {
-    reset(&token);
+    discardDraft();
+    refresh();
 }
 - (void)changeMode:(id)sender {
     reset(&token);
@@ -410,20 +730,25 @@ static void alert(NSString *title, NSString *detail) {
     refresh();
 }
 - (void)testTyping:(id)sender {
+    if (writing) {
+        [self previewStyle:sender];
+        return;
+    }
     if (!startTap()) {
         [self grant:nil];
         return;
     }
     if (paused) {
-        alert(@"Autocorrect is paused", @"Choose Resume Autocorrect in the EDC menu and try again.");
+        alert(@"Autocorrect is paused", @"Choose Resume Autocorrect in the AKS menu and try again.");
         return;
     }
     reset(&token);
     NSAlert *a = [NSAlert new];
     a.messageText = @"Test system-wide typing";
     a.informativeText = @"Type ik ix hllo and press Space after each word. With the default rules, "
-                         @"you should see idk idc hello. If the result looks wrong, switch Compatibility Mode in the EDC menu and retry.";
-    NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0,0,360,30)];
+                        @"you should see idk idc hello. If the result looks wrong, switch "
+                        @"Compatibility Mode in the AKS menu and retry.";
+    NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 360, 30)];
     field.font = [NSFont systemFontOfSize:16];
     field.placeholderString = @"Type here";
     a.accessoryView = field;
@@ -440,11 +765,12 @@ static void alert(NSString *title, NSString *detail) {
     [NSWorkspace.sharedWorkspace openURL:self.directory];
 }
 - (void)reload:(id)sender {
-    if (!initConfig())
-        alert(@"Couldn’t reload EDC",
-              @"Check settings.txt and custom.txt. Your previous rules are still active.");
-    else if (!tap)
-        [self grant:nil];
+    writingMode(0);
+    if (!initConfig() || !loadModes())
+        alert(@"Couldn’t reload AKS",
+              @"Check settings.txt, custom.txt and modes.txt. Correct any invalid entries and reload.");
+    else
+        [self rebuildModes];
 }
 - (void)login:(id)sender {
     SMAppService *app = SMAppService.mainAppService;
@@ -461,6 +787,7 @@ static void alert(NSString *title, NSString *detail) {
     [NSApp terminate:nil];
 }
 - (void)applicationWillTerminate:(NSNotification *)note {
+    discardDraft();
     [NSDistributedNotificationCenter.defaultCenter removeObserver:self];
     [self.retry invalidate];
     stopTap();
@@ -526,7 +853,7 @@ int main(int argc, char **argv) {
         if (argc == 2 && !strcmp(argv[1], "--self-test"))
             return selfTest();
         NSApplication *app = NSApplication.sharedApplication;
-        __attribute__((objc_precise_lifetime)) EDCApp *delegate = [EDCApp new];
+        __attribute__((objc_precise_lifetime)) AKSApp *delegate = [AKSApp new];
         app.delegate = delegate;
         [app run];
         (void)delegate;

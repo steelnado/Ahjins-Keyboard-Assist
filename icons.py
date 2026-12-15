@@ -1,8 +1,8 @@
 import struct
 from pathlib import Path
-icons = [(n, Path(f'EDC.iconset/icon_{n}x{n}.png').read_bytes()) for n in [16,32,128,256]]
+icons = [(n, Path(f'AKS.iconset/icon_{n}x{n}.png').read_bytes()) for n in [16,32,128,256]]
 offset=6+16*len(icons)
-with open("EDC.ico","wb") as f:
+with open("AKS.ico","wb") as f:
     f.write(struct.pack('<HHH',0,1,len(icons)))
     for n,png in icons:
         f.write(struct.pack('<BBBBHHII',n%256,n%256,0,0,1,32,len(png),offset))

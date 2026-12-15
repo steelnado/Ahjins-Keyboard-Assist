@@ -1,0 +1,81 @@
+AHJIN’S KEYBOARD ASSIST  •  AKS 3.0
+
+Start here
+Quit EDC Autocorrect first. Run only one copy of AKS.
+
+Mac • macOS 13 or later, Apple silicon or Intel
+Unzip AKS-Mac.zip, move AKS.app to Applications and open it.
+In System Settings → Privacy & Security → Accessibility, enable AKS.
+An older EDC approval does not cover AKS. Use + to add AKS.app if needed.
+Look for AKS in the menu bar. Control–Option–P pauses or resumes it.
+
+Windows • Windows 10 or 11, x64
+Save AKS.exe in a writable folder and open it. Right-click its keyboard
+checkmark icon in the system tray. Ctrl+Alt+P pauses or resumes it.
+To keep your existing rules, put your settings.txt and custom.txt next to AKS.exe.
+
+Try it without sending anything
+Open Preview a Rewrite from the AKS menu. Enter hi how are u and choose a
+style. Close the preview to leave the mode unchanged.
+
+Turn on automatic rewriting
+Choose Writing Mode and pick one style. Start with an empty chat box.
+Type the entire message normally, then press Enter once. AKS waits one
+second, replaces the draft and presses Return for you. In chat apps this
+can immediately send the message. In other apps Return may start a new line.
+Escape during the delay cancels the send. Typing more cancels the timer
+so you can keep writing. Moving focus or clicking elsewhere cancels it too.
+
+Turn it off
+Pick the same style again or choose Normal autocorrect. AKS starts in
+Normal each time. In Normal, ik becomes idk, ix becomes idc, and you can
+undo a correction with an immediate Backspace. No whole-message delay.
+
+Examples for hi how are u
+Ancient English         Hail! How farest thou?
+Formal English          Good day. How are you today?
+Polite English          Hello! How have you been?
+Shakespearean English   Good morrow! How dost thou fare?
+Casual / Gen Z          Hey! How's it going?
+Concise English         Hi. How are you?
+Pirate English          Ahoy! How be ye?
+Royal English           Greetings, noble guest! How dost thou fare?
+My Style                Hey there! How's it going?
+
+Make your own
+Open Writing Mode → Edit Custom Modes. Royal English and My Style are
+editable examples. Add a new section to modes.txt, for example
+
+[Guild Chat]
+base=Plain
+hi how are u=Greetings, adventurer! How goes the quest?
+thanks=Much obliged!
+suffix=Safe travels!
+
+Save the file, choose Reload Settings and Custom Words, then select the
+new mode. Reload returns to Normal. Use plain ASCII in modes.txt. The
+base can be Plain or any built-in style. Prefix and suffix are optional.
+You can define up to ten custom modes with 96 phrases each. The longest
+matching phrase wins. Whole-message overrides accept literal shorthand.
+For individual corrections, use custom.txt. Set missing=edc in settings.txt
+for the default broken keys, or missing= for a fully working keyboard.
+On Mac the files live in ~/Library/Application Support/AKS. Settings and
+custom word rules from EDC are copied on the first launch if available.
+
+Limits and privacy
+The styles use offline phrase and grammar rules. Ancient English is an
+archaic style. Unfamiliar sentences may change very little or sound awkward.
+Use the preview before sending important messages. For automatic rewriting,
+type a single continuous line of English with standard keyboard characters,
+up to 2,000 characters including the rewrite. Backspace works while typing.
+Pastes, emoji, moving the caret, Shift+Enter, and editing existing text can
+bypass rewriting or leave only the latest portion available. A normal
+Enter can then send the original text. Slash commands pass through.
+
+Writing modes keep the active typed draft in memory. AKS does not save
+typing history or contact a server. Pause before entering private data or
+using a terminal. Some secure fields and apps reject simulated typing.
+Compatibility Mode on Mac changes ordinary word correction only.
+
+The Mac app is signed locally and is not Apple-notarized.
+The Windows executable is unsigned.
