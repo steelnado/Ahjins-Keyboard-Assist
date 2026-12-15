@@ -74,7 +74,7 @@ typedef struct {
     char src[96], dst[256];
 } Phrase;
 typedef struct {
-    char name[48], pre[160], post[160];
+    char name[48], pre[160], post[160], tone[128];
     int base, n;
     Phrase rules[MODE_RULES];
 } Preset;
@@ -85,6 +85,7 @@ typedef struct {
 static Styles styles;
 static const char defaultModes[] =
     "# Add a [Mode name] section for each custom style. Save, then choose Reload.\r\n"
+    "# Optional AI direction, for example tone=friendly and concise English\r\n"
     "# Base may be Plain or a built-in mode name. Prefix and suffix get one space.\r\n"
     "# Other lines are whole words or phrases to replace before the base style.\r\n"
     "# Use plain English text. Avoid double quotes around values.\r\n"
@@ -167,6 +168,11 @@ static int readStyles(FILE *file) {
             if (base == FIRST_CUSTOM)
                 ok = 0;
             p->base = base;
+        } else if (same(s, "tone")) {
+            if (strlen(v) >= sizeof(p->tone) || strstr(v, "<|"))
+                ok = 0;
+            else
+                strcpy(p->tone, v);
         } else if (same(s, "prefix") || same(s, "suffix")) {
             if (strlen(v) >= sizeof(p->pre))
                 ok = 0;
@@ -878,7 +884,7 @@ static void go(Text *out, const char *s, int phase, int mode, const Preset *p) {
     }
 }
 #include "sentence.h"
-static int rewrite(int style, const char *input, char result[AKS_OUT]) {
+static inline int rewrite(int style, const char *input, char result[AKS_OUT]) {
     if (style < 1 || style >= FIRST_CUSTOM + styles.count || !input || !*input ||
         strlen(input) > AKS_MAX)
         return 0;

@@ -7,3 +7,8 @@ The Electron test uses Electron 37.10.3, Node headers and N-API 8. Adjust the he
 
     clang -bundle -undefined dynamic_lookup -O2 -fobjc-arc -mmacosx-version-min=13.0 -DNAPI_VERSION=8 -I/usr/local/include/node -framework Cocoa -framework Carbon -framework ServiceManagement -framework ApplicationServices harness.m -o harness.node
     electron test.js
+
+For the real model test on Apple silicon, use the following from the source root after building the libraries. This test waits for a ready candidate before testing delivery. The separate --ai-test checks cancellation and late results.
+
+    sh maclink.sh arm64 -bundle -undefined dynamic_lookup -fobjc-arc -DNAPI_VERSION=8 -I/usr/local/include/node -framework Cocoa -framework Carbon -framework ServiceManagement -framework ApplicationServices mac-tests/live-model.m -o mac-tests/harness.node
+    AKS_TEST_MODEL="$PWD/../ai/low.gguf" electron mac-tests/live-model.js

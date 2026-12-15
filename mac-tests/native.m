@@ -1,3 +1,4 @@
+#define AKS_FIXTURE 1
 #define main appmain
 #import "../mac.m"
 #undef main
@@ -55,7 +56,7 @@ int main() {
         if (draftKey('\r', start) != SCHEDULE_REWRITE)
             return 2;
         __block BOOL done = NO;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1001 * NSEC_PER_MSEC),
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 360 * NSEC_PER_MSEC),
                        dispatch_get_main_queue(), ^{
                          Rewrite r = {0};
                          if (finishDraft(msClock(), 1, &r))

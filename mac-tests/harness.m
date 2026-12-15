@@ -1,3 +1,4 @@
+#define AKS_FIXTURE 1
 #include <node_api.h>
 #import <Cocoa/Cocoa.h>
 static void deliver(CGEventTapProxy p, CGEventRef e);
@@ -93,7 +94,7 @@ static napi_value run(napi_env env, napi_callback_info info) {
     if (draftKey('\r', 2000) != SCHEDULE_REWRITE)
         abort();
     Rewrite rewriteResult = {0};
-    if (finishDraft(2999, 1, &rewriteResult) || !finishDraft(3000, 1, &rewriteResult))
+    if (finishDraft(2339, 1, &rewriteResult) || !finishDraft(2340, 1, &rewriteResult))
         abort();
     if (!sendComposition(0, &rewriteResult, sendLocal))
         abort();

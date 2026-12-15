@@ -20,6 +20,9 @@ static int seed(const char *path, const char *text) {
     return !rc && written == (ssize_t)n;
 }
 #include "draft.h"
+#ifndef AKS_FIXTURE
+#include "ai-test.h"
+#endif
 static char modesFile[PATH_MAX];
 static NSMenu *writingMenu;
 static NSMenuItem *writingItem;
@@ -103,12 +106,27 @@ static BOOL listenerReady(void) {
 static void refresh(void) {
     BOOL ready = accessibilityGranted && listenerReady();
     statusItem.button.title = (!ready ? @"AKS !" : paused ? @"AKS Ⅱ" : @"AKS");
-    statusItem.button.toolTip = (!accessibilityGranted ? @"AKS needs Accessibility access"
-                                 : !ready ? @"Accessibility enabled. Reconnecting the keyboard listener…"
-                                 : paused ? @"Autocorrect paused"
-                                          : @"Ahjin’s Keyboard Assist");
-    if (ready && !paused && writing)
-        statusItem.button.title = draft.blocked ? @"AKS · Esc" : draft.pending ? @"AKS · 1s" : @"AKS ✦";
+    statusItem.button.toolTip =
+        (!accessibilityGranted ? @"AKS needs Accessibility access"
+         : !ready              ? @"Accessibility enabled. Reconnecting the keyboard listener…"
+         : paused              ? @"Autocorrect paused"
+                               : @"Ahjin’s Keyboard Assist");
+    if (ready && !paused && writing) {
+        int state = draftStatus();
+        statusItem.button.title = draft.blocked                              ? @"AKS · Esc"
+                                  : draft.pending                            ? @"AKS · Send"
+                                  : state == AI_WAIT                         ? @"AKS · AI"
+                                  : state == AI_READY                        ? @"AKS · Ready"
+                                  : state == AI_REFUSED || state == AI_ERROR ? @"AKS · Held"
+                                                                             : @"AKS ✦";
+        statusItem.button.toolTip =
+            draft.blocked         ? @"Reset with Escape and start in an empty box."
+            : state == AI_WAIT    ? @"Rewriting on this Mac. Wait for Ready."
+            : state == AI_READY   ? @"Press Enter to send the rewrite."
+            : state == AI_REFUSED ? @"No reliable rewrite. Edit the draft or try a different style."
+            : state == AI_ERROR   ? @"AI model unavailable. Check the app resources."
+                                  : @"Local AI · Enter to rewrite and send";
+    }
     if (writingItem)
         writingItem.title = [NSString stringWithFormat:@"Writing Mode · %s", styleName(writing)];
     permissionItem.title = accessibilityGranted ? @"Retry Keyboard Listener" : @"Enable Accessibility…";
@@ -120,6 +138,7 @@ static void refresh(void) {
 static void toggle(void) {
     discardDraft();
     paused = !paused;
+    warmAI(!paused && writing);
     refresh();
 }
 
@@ -302,7 +321,7 @@ static BOOL sendComposition(pid_t pid, const Rewrite *r, DispatchKey send) {
         }
     }
     if (ok && send == CGEventPostToPid)
-        ok = canEdit(pid);
+        ok = canEdit(pid) && msClock() <= r->deadline;
     if (ok)
         for (size_t i = 0; i < size; i++)
             send(pid, events[i]);
@@ -318,50 +337,53 @@ static void updateIndicator(void) {
       refresh();
     });
 }
+static void pollRewrite(pid_t pid, uint64_t ticket, id original) {
+    if (ticket != generation || !draft.pending) {
+        refresh();
+        return;
+    }
+    uint64_t now = msClock();
+    if (now < draft.due && readAI(writing, draft.text, NULL) == AI_WAIT) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(),
+                       ^{
+                         pollRewrite(pid, ticket, original);
+                       });
+        return;
+    }
+    id current = inputElement(pid);
+    BOOL same = canEdit(pid) && !paused && AXIsProcessTrusted() && listenerReady() &&
+                !protectedElement(current) &&
+                ((!original && !current) || (original && current && [original isEqual:current]));
+    CGEventFlags held = CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
+    if (held & (kCGEventFlagMaskShift | kCGEventFlagMaskCommand | kCGEventFlagMaskControl |
+                kCGEventFlagMaskAlternate))
+        same = NO;
+    Rewrite r = {0};
+    if (finishDraft(msClock(), same, &r)) {
+        if (!sendComposition(pid, &r, CGEventPostToPid))
+            NSBeep();
+    } else if (same)
+        NSBeep();
+    refresh();
+}
 static void waitForRewrite(pid_t pid) {
-    uint64_t idNumber = ++generation;
+    uint64_t ticket = ++generation;
     updateIndicator();
-    // Do AX lookups outside the event callback so Enter can return immediately.
     dispatch_async(dispatch_get_main_queue(), ^{
-      if (!draft.pending || idNumber != generation || !canEdit(pid)) {
-          if (idNumber == generation)
-              discardDraft();
-          refresh();
+      if (ticket != generation || !draft.pending)
           return;
-      }
       id original = inputElement(pid);
-      if (protectedElement(original)) {
+      if (!canEdit(pid) || protectedElement(original)) {
           discardDraft();
           refresh();
           return;
       }
-      uint64_t now = msClock();
-      uint64_t remaining = draft.due > now ? draft.due - now : 0;
-      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (remaining + 2) * NSEC_PER_MSEC),
+      submitAI(writing, draft.text);
+      uint64_t now = msClock(), target = draft.due - (SEND_LIMIT - SEND_AFTER);
+      uint64_t delay = target > now ? target - now : 0;
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (delay + 1) * NSEC_PER_MSEC),
                      dispatch_get_main_queue(), ^{
-                       if (idNumber != generation)
-                           return;
-                       if (!draft.pending) {
-                           refresh();
-                           return;
-                       }
-                       id current = inputElement(pid);
-                       BOOL same = canEdit(pid) && !paused && AXIsProcessTrusted() &&
-                                   listenerReady() && !protectedElement(current) &&
-                                   ((!original && !current) ||
-                                    (original && current && [original isEqual:current]));
-                       CGEventFlags held =
-                           CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState);
-                       if (held & (kCGEventFlagMaskShift | kCGEventFlagMaskCommand |
-                                   kCGEventFlagMaskControl | kCGEventFlagMaskAlternate))
-                           same = NO;
-                       Rewrite r = {0};
-                       if (finishDraft(msClock(), same, &r)) {
-                           if (!sendComposition(pid, &r, CGEventPostToPid))
-                               NSBeep();
-                       } else if (same)
-                           NSBeep();
-                       refresh();
+                       pollRewrite(pid, ticket, original);
                      });
     });
 }
@@ -432,6 +454,16 @@ static BOOL handleKey(CGEventTapProxy proxy, CGEventRef event, Emit emit) {
             return YES;
         BOOL pending = draft.pending, blocked = draft.blocked;
         int result = draftKey(key == kVK_Escape ? 27 : c, msClock());
+        // Prepare on a pause. Only Enter can create a send ticket.
+        if (result == PASS_KEY && draft.len && !draft.blocked) {
+            uint64_t ticket = ++generation;
+            dispatch_after(
+                dispatch_time(DISPATCH_TIME_NOW, 180 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+                  if (ticket == generation && !paused && writing && draft.len && !draft.blocked &&
+                      !draft.pending && canEdit(front) && !protectedElement(inputElement(front)))
+                      submitAI(writing, draft.text);
+                });
+        }
         if (result == UNSAFE_DRAFT) {
             NSBeep();
             updateIndicator();
@@ -590,10 +622,12 @@ static void alert(NSString *title, NSString *detail) {
     if (self.accessMonitor.valid)
         return;
     __weak AKSApp *owner = self;
-    self.accessMonitor = [NSTimer timerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
-        (void)timer;
-        [owner checkAccess];
-    }];
+    self.accessMonitor = [NSTimer timerWithTimeInterval:1.0
+                                                repeats:YES
+                                                  block:^(NSTimer *timer) {
+                                                    (void)timer;
+                                                    [owner checkAccess];
+                                                  }];
     self.accessMonitor.tolerance = 0.1;
     NSRunLoop *loop = NSRunLoop.mainRunLoop;
     [loop addTimer:self.accessMonitor forMode:NSRunLoopCommonModes];
@@ -625,6 +659,10 @@ static void alert(NSString *title, NSString *detail) {
         [NSApp terminate:nil];
         return;
     }
+    NSString *modelPath = [NSBundle.mainBundle pathForResource:@"AKS" ofType:@"gguf"];
+    if (!modelPath || !startAI(modelPath.fileSystemRepresentation))
+        alert(@"Local AI unavailable",
+              @"Check that AKS.gguf is in the app resources. Automatic sending is disabled.");
     prepareKeys();
     [NSDistributedNotificationCenter.defaultCenter
         addObserver:self
@@ -643,7 +681,18 @@ static void alert(NSString *title, NSString *detail) {
                                         if (draft.changed && msClock() > draft.changed + 180000)
                                             blockDraft();
                                       }];
-    [self add:@"Ahjin’s Keyboard Assist 4.0.1" action:NULL].enabled = NO;
+    [NSTimer scheduledTimerWithTimeInterval:0.15
+                                    repeats:YES
+                                      block:^(NSTimer *timer) {
+                                        (void)timer;
+                                        static int previousState;
+                                        int current = draftStatus();
+                                        if (current != previousState) {
+                                            previousState = current;
+                                            refresh();
+                                        }
+                                      }];
+    [self add:@"Ahjin’s Keyboard Assist 5.0" action:NULL].enabled = NO;
     compatibility = [NSUserDefaults.standardUserDefaults boolForKey:@"UseSessionQueue"];
     permissionItem = [self add:@"Enable Accessibility…" action:@selector(grant:)];
     pauseItem = [self add:@"Pause Autocorrect" action:@selector(togglePause:)];
@@ -702,7 +751,6 @@ static void alert(NSString *title, NSString *detail) {
     [NSWorkspace.sharedWorkspace
         openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_"
                                      @"Accessibility"]];
-
 }
 - (void)rebuildModes {
     [writingMenu removeAllItems];
@@ -721,7 +769,7 @@ static void alert(NSString *title, NSString *detail) {
                                               action:@selector(editStyles:)
                                        keyEquivalent:@""];
     edit.target = self;
-    [writingMenu addItemWithTitle:@"Enter rewrites and sends after 1 second"
+    [writingMenu addItemWithTitle:@"Local AI · Enter sends within 0.5 s or holds"
                            action:NULL
                     keyEquivalent:@""]
         .enabled = NO;
@@ -740,8 +788,8 @@ static void alert(NSString *title, NSString *detail) {
     discardDraft();
     refresh();
     NSAlert *a = [NSAlert new];
-    a.messageText = @"Preview a rewrite";
-    a.informativeText = @"Try a message in any style. This preview never sends.";
+    a.messageText = @"Preview a local AI rewrite";
+    a.informativeText = @"Runs on this Mac. Check the wording before enabling auto-send.";
     NSView *panel = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 410, 170)];
     NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 137, 406, 28)];
     field.stringValue = @"hi how are u";
@@ -767,10 +815,8 @@ static void alert(NSString *title, NSString *detail) {
     void (^render)(void) = ^{
       char out[AKS_OUT];
       NSString *formatted =
-          rewrite((int)popup.indexOfSelectedItem + 1, field.stringValue.UTF8String, out) &&
-                  differentWords(field.stringValue.UTF8String, out)
-              ? [NSString stringWithUTF8String:out]
-              : @"No rewrite available. AKS will leave this draft unsent.";
+          [NSString stringWithUTF8String:previewAI((int)popup.indexOfSelectedItem + 1,
+                                                   field.stringValue.UTF8String, out)];
       if (![formatted isEqualToString:result.string])
           result.string = formatted;
     };
@@ -789,6 +835,7 @@ static void alert(NSString *title, NSString *detail) {
     [NSApp activateIgnoringOtherApps:YES];
     NSModalResponse response = [a runModal];
     [timer invalidate];
+    invalidateAI();
     paused = before;
     if (response == NSAlertFirstButtonReturn) {
         writingMode((int)popup.indexOfSelectedItem + 1);
@@ -819,7 +866,8 @@ static void alert(NSString *title, NSString *detail) {
     }
     if (!startTap()) {
         if (accessibilityGranted)
-            alert(@"Accessibility is enabled", @"AKS is reconnecting the keyboard listener automatically.");
+            alert(@"Accessibility is enabled",
+                  @"AKS is reconnecting the keyboard listener automatically.");
         else
             [self grant:nil];
         return;
@@ -878,6 +926,7 @@ static void alert(NSString *title, NSString *detail) {
     [self.accessMonitor invalidate];
     self.accessMonitor = nil;
     stopTap();
+    stopAI();
     free(engine);
     engine = NULL;
 }
@@ -937,6 +986,12 @@ static int selfTest(void) {
 }
 int main(int argc, char **argv) {
     @autoreleasepool {
+#ifndef AKS_FIXTURE
+        if (argc == 2 && !strcmp(argv[1], "--ai-test")) {
+            NSString *path = [NSBundle.mainBundle pathForResource:@"AKS" ofType:@"gguf"];
+            return offlineAIcheck(path.fileSystemRepresentation);
+        }
+#endif
         if (argc == 2 && !strcmp(argv[1], "--self-test"))
             return selfTest();
         NSApplication *app = NSApplication.sharedApplication;

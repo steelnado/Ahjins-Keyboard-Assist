@@ -1,3 +1,4 @@
+#define AKS_FIXTURE 1
 // Regression test for permission changes. Neither checks live TCC nor taps input.
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>

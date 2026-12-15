@@ -1,5 +1,11 @@
 #pragma once
 #include "styles.h"
+#ifdef AKS_FIXTURE
+#include "fixture.h"
+#else
+#include "worker.h"
+#endif
+enum { SEND_AFTER = 340, SEND_LIMIT = 500 };
 // One active, opt-in composition. A cursor offset lets corrections in the
 // middle of a line participate without selecting an entire document.
 typedef struct {
@@ -11,16 +17,21 @@ typedef struct {
 static Draft draft;
 static int writing;
 static void discardDraft(void) {
+    invalidateAI();
     memset(&draft, 0, sizeof(draft));
     reset(&token);
 }
 static void writingMode(int mode) {
     discardDraft();
     writing = mode >= 0 && mode < FIRST_CUSTOM + styles.count ? mode : 0;
+    warmAI(writing != 0);
 }
 static void blockDraft(void) {
     discardDraft();
     draft.blocked = 1;
+}
+static inline int draftStatus(void) {
+    return writing && draft.len && !draft.blocked ? readAI(writing, draft.text, NULL) : AI_NONE;
 }
 enum { PASS_KEY, HOLD_KEY, SCHEDULE_REWRITE, UNSAFE_DRAFT };
 enum { MOVE_LEFT = 256, MOVE_RIGHT, DELETE_FORWARD };
@@ -32,6 +43,7 @@ static int draftKey(int c, uint64_t now) {
     if (c == 27) {
         if (draft.pending) {
             draft.pending = 0;
+            invalidateAI();
             return HOLD_KEY;
         }
         int blocked = draft.blocked;
@@ -51,12 +63,13 @@ static int draftKey(int c, uint64_t now) {
             discardDraft();
             return PASS_KEY;
         }
-        draft.due = now + 1000;
+        draft.due = now + SEND_LIMIT;
         draft.pending = 1;
         return SCHEDULE_REWRITE;
     }
     draft.pending = 0;
     draft.changed = now;
+    invalidateAI();
     if (c == MOVE_LEFT) {
         if (draft.cursor)
             draft.cursor--;
@@ -94,21 +107,24 @@ static int draftKey(int c, uint64_t now) {
 typedef struct {
     char text[AKS_OUT];
     unsigned erase, advance;
+    uint64_t deadline;
 } Rewrite;
 static int finishDraft(uint64_t now, int sameTarget, Rewrite *result) {
     if (!draft.pending)
         return 0;
-    if (!sameTarget || !writing || now > draft.due + 2000) {
+    if (!sameTarget || !writing) {
         discardDraft();
         return 0;
     }
-    if (now < draft.due)
+    if (now + (SEND_LIMIT - SEND_AFTER) < draft.due)
         return 0;
-    if (!rewrite(writing, draft.text, result->text) || !differentWords(draft.text, result->text)) {
+    if (now > draft.due || readAI(writing, draft.text, result->text) != AI_READY ||
+        !differentWords(draft.text, result->text)) {
         memset(result, 0, sizeof *result);
         draft.pending = 0;
         return 0;
     }
+    result->deadline = draft.due;
     result->advance = draft.len - draft.cursor;
     result->erase = draft.len;
     discardDraft();

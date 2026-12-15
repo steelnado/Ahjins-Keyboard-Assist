@@ -51,6 +51,9 @@ static int seed(const WCHAR *path, const char *text) {
 }
 typedef WCHAR PathChar;
 #include "draft.h"
+#ifndef AKS_FIXTURE
+#include "ai-test.h"
+#endif
 static HWND originRoot, originField, previewWin, entryBox, chooser, example;
 static WCHAR modesFile[4128];
 static int holding;
@@ -151,7 +154,9 @@ static int sendComposition(const Rewrite *r) {
     for (const unsigned char *p = (const unsigned char *)r->text; *p; p++)
         pair(buf, &n, 0, *p);
     pair(buf, &n, VK_RETURN, 0);
-    UINT sent = SendInput(n, buf, sizeof(INPUT));
+    UINT sent = GetTickCount64() <= r->deadline && GetForegroundWindow() == originRoot
+                    ? SendInput(n, buf, sizeof(INPUT))
+                    : 0;
     if (sent && r->erase && sent < 2 * (r->advance + r->erase) + 2) {
         INPUT release = {0};
         UINT pos = 0;
@@ -167,8 +172,12 @@ static void commitDraft(void) {
     if (!draft.pending)
         return;
     uint64_t now = GetTickCount64();
-    if (now < draft.due) {
-        SetTimer(window, 2, (UINT)(draft.due - now), NULL);
+    if (readAI(writing, draft.text, NULL) == AI_NONE)
+        submitAI(writing, draft.text);
+    if (now + (SEND_LIMIT - SEND_AFTER) < draft.due ||
+        (now < draft.due && readAI(writing, draft.text, NULL) == AI_WAIT)) {
+        if (!SetTimer(window, 2, 12, NULL))
+            discardDraft();
         return;
     }
     HWND field = NULL;
@@ -261,12 +270,15 @@ static int process(const KBDLLHOOKSTRUCT *k) {
     }
     if (writing) {
         int result = draftKey(c, GetTickCount64());
+        KillTimer(window, 5);
+        if (result == PASS_KEY && draft.len && !draft.blocked)
+            SetTimer(window, 5, 180, NULL);
         if (result == UNSAFE_DRAFT)
             MessageBeep(MB_ICONWARNING);
         if (result == SCHEDULE_REWRITE) {
             originRoot = GetForegroundWindow();
             originField = focus;
-            if (!SetTimer(window, 2, 1000, NULL)) {
+            if (!SetTimer(window, 2, 10, NULL)) {
                 discardDraft();
                 MessageBeep(MB_ICONWARNING);
             }
@@ -331,7 +343,12 @@ static BOOL tray(DWORD action) {
         WCHAR label[64];
         modeTitle(writing, label);
         wcscat(wcscpy(icon.szTip, L"AKS | "), label);
-        wcscat(icon.szTip, L" | Auto-send");
+        int state = draftStatus();
+        wcscat(icon.szTip, draft.blocked                              ? L" | Esc to reset"
+                           : state == AI_WAIT                         ? L" | Rewriting..."
+                           : state == AI_READY                        ? L" | Ready - press Enter"
+                           : state == AI_REFUSED || state == AI_ERROR ? L" | Held - edit your message"
+                                                                      : L" | AI auto-send");
     }
     if (hotkey)
         wcscat(icon.szTip, L" | Ctrl+Alt+P");
@@ -340,6 +357,7 @@ static BOOL tray(DWORD action) {
 static void toggle(void) {
     discardDraft();
     paused = !paused;
+    warmAI(!paused && writing);
     tray(NIM_MODIFY);
 }
 static int startup(void) {
@@ -365,10 +383,12 @@ static void updateExample(void) {
     char ascii[AKS_OUT], out[AKS_OUT];
     GetWindowTextW(entryBox, text, COUNT(text));
     if (WideCharToMultiByte(CP_UTF8, 0, text, -1, ascii, sizeof(ascii), NULL, NULL) &&
-        rewrite(id, ascii, out) && differentWords(ascii, out) &&
-        MultiByteToWideChar(CP_UTF8, 0, out, -1, wout, COUNT(wout)))
-        SetWindowTextW(example, wout);
-    else
+        MultiByteToWideChar(CP_UTF8, 0, previewAI(id, ascii, out), -1, wout, COUNT(wout))) {
+        WCHAR old[AKS_OUT];
+        GetWindowTextW(example, old, COUNT(old));
+        if (wcscmp(old, wout))
+            SetWindowTextW(example, wout);
+    } else
         SetWindowTextW(example, L"No rewrite available. AKS will leave this draft unsent.");
 }
 static HWND child(HWND h, const WCHAR *type, const WCHAR *label, DWORD style, int x, int y, int w,
@@ -381,7 +401,8 @@ static HWND child(HWND h, const WCHAR *type, const WCHAR *label, DWORD style, in
 static LRESULT CALLBACK previewProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     switch (msg) {
     case WM_CREATE: {
-        child(h, L"STATIC", L"Preview a rewrite without sending anything.", 0, 20, 18, 420, 22, 0);
+        child(h, L"STATIC", L"Local AI preview. Check wording before auto-send.", 0, 20, 18, 420, 22,
+              0);
         entryBox = child(h, L"EDIT", L"hi how are u", ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, 20, 48,
                          428, 28, 1);
         SendMessageW(entryBox, EM_SETLIMITTEXT, AKS_MAX, 0);
@@ -398,9 +419,14 @@ static LRESULT CALLBACK previewProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
                   20, 131, 428, 89, 3);
         child(h, L"BUTTON", L"Use Mode and Auto-Send", WS_TABSTOP, 20, 238, 226, 34, 4);
         child(h, L"BUTTON", L"Close", WS_TABSTOP, 340, 238, 108, 34, 5);
+        SetTimer(h, 7, 120, NULL);
         updateExample();
         return 0;
     }
+    case WM_TIMER:
+        if (w == 7)
+            updateExample();
+        return 0;
     case WM_COMMAND:
         if (LOWORD(w) == 4) {
             writingMode(1 + (int)SendMessageW(chooser, CB_GETCURSEL, 0, 0));
@@ -452,7 +478,7 @@ static void menu(void) {
     HMENU h = CreatePopupMenu();
     if (!h)
         return;
-    AppendMenuW(h, MF_STRING | MF_GRAYED, 0, L"Ahjin’s Keyboard Assist  4.0");
+    AppendMenuW(h, MF_STRING | MF_GRAYED, 0, L"Ahjin’s Keyboard Assist  5.0");
     HMENU choices = CreatePopupMenu();
     for (int i = 0; i < FIRST_CUSTOM + styles.count; i++) {
         WCHAR title[64];
@@ -463,7 +489,7 @@ static void menu(void) {
     }
     AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
     AppendMenuW(choices, MF_STRING, EDITMODES, L"Edit Custom Modes...");
-    AppendMenuW(choices, MF_STRING | MF_GRAYED, 0, L"Enter rewrites and sends after 1 second");
+    AppendMenuW(choices, MF_STRING | MF_GRAYED, 0, L"Local AI | Enter sends within 0.5 s or holds");
     WCHAR title[64], caption[100];
     modeTitle(writing, title);
     wcscat(wcscpy(caption, L"Writing Mode  |  "), title);
@@ -522,6 +548,22 @@ static LRESULT CALLBACK handler(HWND h, UINT msg, WPARAM w, LPARAM l) {
     }
     switch (msg) {
     case WM_TIMER:
+        if (w == 6) {
+            static int previousState;
+            int current = draftStatus();
+            if (current != previousState) {
+                previousState = current;
+                tray(NIM_MODIFY);
+            }
+        }
+        if (w == 5) {
+            KillTimer(window, 5);
+            HWND field = NULL;
+            HKL lang = NULL;
+            if (writing && !paused && draft.len && !draft.pending && !draft.blocked &&
+                target(&field, &lang) && field == focus && eligible(field) && draft.len)
+                submitAI(writing, draft.text);
+        }
         if (w == 2)
             commitDraft();
         if (w == 3 && draft.changed && GetTickCount64() - draft.changed > 180000)
@@ -548,6 +590,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR args, int show) {
     (void)show;
     if (!paths())
         return 1;
+#ifndef AKS_FIXTURE
+    if (!wcscmp(args, L"--ai-test")) {
+        WCHAR path[4128];
+        char modelpath[16384];
+        wcscat(wcscpy(path, folder), L"AKS.gguf");
+        if (!WideCharToMultiByte(CP_UTF8, 0, path, -1, modelpath, sizeof modelpath, NULL, NULL))
+            return 9;
+        return offlineAIcheck(modelpath);
+    }
+#endif
     if (!wcscmp(args, L"--self-test")) {
         Engine *e = build("edc", 5, 1);
         if (!e)
@@ -575,6 +627,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR args, int show) {
         return 1;
     }
     int status = 1;
+    WCHAR path[4128];
+    char utf8path[16384];
+    wcscat(wcscpy(path, folder), L"AKS.gguf");
+    if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES ||
+        !WideCharToMultiByte(CP_UTF8, 0, path, -1, utf8path, sizeof utf8path, NULL, NULL) ||
+        !startAI(utf8path))
+        warn(L"AI unavailable. Extract the full ZIP, keeping AKS.gguf beside AKS.exe.");
     if (!initConfig() || !loadModes()) {
         warn(L"Use a writable folder and check settings.txt, custom.txt and modes.txt for invalid "
              L"lines. Use "
@@ -605,6 +664,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR args, int show) {
         goto done;
     }
     SetTimer(window, 3, 30000, NULL);
+    SetTimer(window, 6, 180, NULL);
     MSG m;
     BOOL result;
     while ((result = GetMessageW(&m, NULL, 0, 0)) > 0) {
@@ -624,6 +684,7 @@ done:
     if (window && IsWindow(window))
         DestroyWindow(window);
     discardDraft();
+    stopAI();
     free(engine);
     CloseHandle(lock);
     return status;

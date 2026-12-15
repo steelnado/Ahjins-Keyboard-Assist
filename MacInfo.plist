@@ -6,13 +6,13 @@
 <key>CFBundleName</key><string>Ahjin’s Keyboard Assist</string>
 <key>CFBundleDisplayName</key><string>Ahjin’s Keyboard Assist</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-<key>CFBundleVersion</key><string>5</string>
-<key>CFBundleShortVersionString</key><string>4.0.1</string>
+<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>5.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>AKS.icns</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>LSMultipleInstancesProhibited</key><true/>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSAccessibilityUsageDescription</key><string>AKS corrects typing locally. In a writing mode, it rewrites the current draft and presses Return after one second.</string>
+<key>NSAccessibilityUsageDescription</key><string>AKS corrects typing locally. In a writing mode, it rewrites the current draft and presses Return within half a second if the AI is ready.</string>
 </dict></plist>

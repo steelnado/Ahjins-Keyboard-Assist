@@ -1,5 +1,10 @@
 #!/bin/sh
 set -eu
+out="$1"
+mkdir -p "$out"
 python3 winres.py
-if [ -z "${ZIG-}" ]; then ZIG=zig; fi
-"$ZIG" cc -target x86_64-windows-gnu -std=c11 -Wall -Wextra -Werror -O2 -s -municode -Wl,--subsystem,windows app.c AKS.res -o "$1" -luser32 -lshell32 -ladvapi32 -lgdi32
+sh winlink.sh -Wall -Wextra -municode -Wl,--subsystem,windows app.c AKS.res -o "$out/AKS.exe"
+cp ../ai/win/ggml.dll ../ai/win/ggml-base.dll ../ai/win/ggml-cpu-*.dll ../ai/win/libomp.dll ../ai/win/llama.dll ../ai/win/LICENSE-LLVM-OpenMP "$out/"
+cp ../ai/src/LICENSE "$out/llama-license.txt"
+cp Word-data.txt ../ai/LFM-License.txt "$out/"
+cp ../ai/low.gguf "$out/AKS.gguf"

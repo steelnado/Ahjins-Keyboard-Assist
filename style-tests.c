@@ -1,3 +1,4 @@
+#define AKS_FIXTURE 1
 #undef NDEBUG
 #include <assert.h>
 #include "engine.h"
@@ -70,8 +71,8 @@ int main(void) {
     assert(parse(defaultModes));
     Rewrite r = {0};
     start();
-    assert(!finishDraft(1099, 1, &r));
-    assert(finishDraft(1100, 1, &r));
+    assert(!finishDraft(439, 1, &r));
+    assert(finishDraft(440, 1, &r));
     assert(r.erase == 12);
     assert(!strcmp(r.text, phrases[FORMAL]));
     assert(!finishDraft(1101, 1, &r));
@@ -79,19 +80,19 @@ int main(void) {
     start();
     assert(draftKey('\r', 150) == HOLD_KEY);
     assert(draftKey(27, 200) == HOLD_KEY);
-    assert(!finishDraft(1100, 1, &r));
+    assert(!finishDraft(440, 1, &r));
     start();
     draftKey('!', 150);
-    assert(!finishDraft(1100, 1, &r));
+    assert(!finishDraft(440, 1, &r));
     assert(draft.len == 13);
     start();
-    assert(!finishDraft(1100, 0, &r));
+    assert(!finishDraft(440, 0, &r));
     assert(!draft.len);
     start();
     assert(!finishDraft(9000, 1, &r));
     start();
     writingMode(0);
-    assert(!finishDraft(1100, 1, &r));
+    assert(!finishDraft(440, 1, &r));
     writingMode(FORMAL);
     for (int j = 0; j <= AKS_MAX; j++)
         draftKey('a', 10);
@@ -159,7 +160,7 @@ int main(void) {
     draftKey(MOVE_RIGHT, 1);
     assert(!strcmp(draft.text, "hi how are u"));
     assert(draftKey('\r', 2) == SCHEDULE_REWRITE);
-    assert(finishDraft(1002, 1, &r) && r.advance == 1 && r.erase == 12 &&
+    assert(finishDraft(342, 1, &r) && r.advance == 1 && r.erase == 12 &&
            !strcmp(r.text, phrases[FORMAL]));
     assert(!differentWords("HELLO, How are you?!", "hello how are you"));
     assert(differentWords("I like it", "I dislike it"));
@@ -167,7 +168,7 @@ int main(void) {
     for (const char *p = "a quiet afternoon"; *p; p++)
         draftKey(*p, 1);
     assert(draftKey('\r', 2) == SCHEDULE_REWRITE);
-    assert(!finishDraft(1002, 1, &r) && draft.len && !draft.pending);
+    assert(!finishDraft(342, 1, &r) && draft.len && !draft.pending);
     blockDraft();
     draftKey('x', 1);
     assert(draftKey('\r', 2) == UNSAFE_DRAFT && !draft.pending);

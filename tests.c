@@ -1,3 +1,4 @@
+#define AKS_FIXTURE 1
 #undef NDEBUG
 #include <assert.h>
 #include <time.h>
@@ -306,7 +307,7 @@ static void modeTest(HWND second) {
         Sleep(5);
     }
     uint64_t duration = GetTickCount64() - start;
-    assert(sentCount == 1 && duration >= 1000 && duration < 2500);
+    assert(sentCount == 1 && duration >= SEND_AFTER && duration <= SEND_LIMIT);
     printf("Windows timed send after %llu ms\n", (unsigned long long)duration);
     verifyField("Good morrow! How dost thou fare?");
     for (int mode = 1; mode < FIRST_CUSTOM + styles.count; mode++) {
@@ -314,7 +315,7 @@ static void modeTest(HWND second) {
         typeSample("hi how are u\r");
         holding = 0;
         assert(draft.pending);
-        draft.due = GetTickCount64();
+        draft.due = GetTickCount64()+150;
         commitDraft();
         char wanted[AKS_OUT];
         assert(rewrite(mode, "hi how are u", wanted));
@@ -327,12 +328,12 @@ static void modeTest(HWND second) {
     SendMessageW(field, EM_SETSEL, 11, 11);
     typeSample("\r");
     holding = 0;
-    draft.due = GetTickCount64();
+    draft.due = GetTickCount64()+150;
     commitDraft();
     verifyField("Good day. How are you today?");
     typeSample("I like to play games\r");
     holding = 0;
-    draft.due = GetTickCount64();
+    draft.due = GetTickCount64()+150;
     commitDraft();
     verifyField("I enjoy playing games.");
     int n = sentCount;
@@ -340,7 +341,7 @@ static void modeTest(HWND second) {
     typeSample("hi\r");
     holding = 0;
     activeTestField = second;
-    draft.due = GetTickCount64();
+    draft.due = GetTickCount64()+150;
     commitDraft();
     activeTestField = field;
     verifyField("hi");

@@ -1,37 +1,48 @@
-# Ahjin’s Keyboard Assist 4.0
+# Ahjin’s Keyboard Assist 5
 
-See AKS-Quick-Start.txt for setup, mode definitions and limits. The native apps share engine.h, lexicon.h, styles.h, voices.h, sentence.h, syntax.h, draft.h and config.h. The frequency dictionary in dictionary.h comes from the original supplied EDC-Autocorrect.exe. The optional dictionary.py script extracts the data again if given that exact original file.
+The application is native C and Objective-C. Both platforms use the same local
+model, prompt builder, draft state and cancellation checks. Read AKS-Quick-Start.txt
+for installation, privacy, usage and limitations.
 
-From this directory with the macOS command line tools, Python 3 and Zig 0.13.0 on PATH, run
+## Building from this source archive
 
-    sh macbuild.sh build
-    sh winbuild.sh AKS.exe
+Extract AKS-Source into a writable folder and work inside AKS-Source. The scripts
+expect a sibling directory called ai. Use a Mac with Xcode command line tools,
+CMake, Ninja, Python 3, curl and unzip. The source archive omits the large model
+and upstream runtime. The two packaged desktop releases already include them.
 
-The Mac build script signs the app locally and runs the offline test. Both executables support --self-test without a global keyboard listener.
+    sh dependencies.sh
+    sh build-libraries.sh
+    sh macbuild.sh ../mac-build
 
-Run the portable regression suite and the style tests separately
+To cross-compile the x64 Windows release on the same Mac, install Zig 0.13.0
+at ../zigarm/ziglang/zig, or set ZIG to the path of its executable.
 
-    clang -O2 tests.c -o test-engine && ./test-engine
-    clang -O2 style-tests.c -o test-styles && ./test-styles
+    sh winbuild.sh ../windows-build
 
-For Windows control tests, compile the following and run tests.exe in a scratch directory on Windows or under CrossOver. It redirects output to hidden controls and checks the timer, selection and cancellation without contacting other apps.
+Only the dependency setup script downloads files. At runtime AKS uses no
+network service. The pinned runtime is ggml-org/llama.cpp b13267. The model
+is the unmodified LiquidAI LFM2.5-350M-QAD-Q4_0 GGUF. See the accompanying
+LFM and llama.cpp notices. The English lookup data is already embedded in
+english.h and dictionary.h. Its provenance and license notices are recorded
+in Word-data.txt. The optional generators are not part of the build.
 
-    zig cc -target x86_64-windows-gnu -O2 -municode tests.c -o tests.exe -luser32 -lshell32 -ladvapi32 -lgdi32
+## Tests
 
-The mac-tests directory contains native and Electron test harnesses. The icon files are included. To regenerate them, create AKS.iconset, compile icon.m with clang -fobjc-arc -framework Cocoa, run it and then use iconutil -c icns AKS.iconset and python3 icons.py.
+Run the packaged executable with --self-test for synthetic autocorrect events
+or --ai-test to load the real bundled model and exercise synthetic messages.
+Neither test installs a keyboard listener. On macOS use the executable under
+AKS.app/Contents/MacOS/AKS. To inspect a synthetic sample with the real model
+on Apple silicon, use the style number followed by a space and a message.
+Use 0 for all styles.
 
-The distributable source includes the generated english.h. No dictionary
-download or language service is required to build or run AKS. Word-data.txt
-contains data attribution and licenses. The optional makelex.py generator
-takes a directory containing words.txt (dwyl words_alpha.txt), license
-(dwyl license), webster.txt (Gutenberg 29765 UTF-8) and wordnet.zip (NLTK
-WordNet 3.0). Run it from this directory using python3 makelex.py DATA_DIR.
+    sh maclink.sh arm64 ai-check.c -o ../ai/check
+    echo '2 Can you send me the photos tomorrow?' | ../ai/check ../ai/low.gguf
+    clang -O2 style-tests.c -o ../ai/styles && ../ai/styles
+    clang -O2 tests.c -o ../ai/engine && ../ai/engine
 
-To inspect the output of all 30 shipped styles for an input line locally
-
-    clang -O2 checkstyles.c -o checkstyles
-    echo "I like to play games. Can u help me pls?" | ./checkstyles
-
-The mode menu is generated from styleNames and the custom modes file.
-Always use registers[mode].dialect for the original seven-column voice table.
-The normal autocorrect mode never uses the full-draft rewriting pipeline.
+The AKS_FIXTURE flag is confined to deterministic keyboard regression tests.
+It supplies legacy outputs without model timing variance. Production uses
+worker.h and ai-text.h. Normal autocorrect uses engine.h without inference.
+The separate mac-tests/live-model.m integration tests exercise real model
+output in a hidden Electron contenteditable field and a textarea.

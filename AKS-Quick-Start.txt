@@ -1,115 +1,105 @@
-AHJIN’S KEYBOARD ASSIST  •  AKS 4.0
+AHJIN’S KEYBOARD ASSIST  •  AKS 5
+Local AI writing modes for macOS and Windows
 
-Start here
-Quit AKS 3 or EDC Autocorrect before starting AKS 4. Run only one copy.
+Install
+Quit any older AKS or EDC Autocorrect instance before opening version 5.
+Use one copy at a time. Keep your existing settings and custom rules.
 
-Mac • macOS 13 or later, Apple silicon or Intel
-Unzip AKS-Mac.zip, move AKS.app to Applications and open it.
-In System Settings → Privacy & Security → Accessibility, enable AKS.
-If you see AKS ! after upgrading, use + to add the new copy of AKS.app.
-If macOS still lists only the old copy, remove the old entry and add AKS 4.
-Look for AKS in the menu bar. Control–Option–P pauses or resumes it.
+Mac • Apple silicon or Intel, macOS 13 or later
+Unzip AKS-5-Mac.zip, move AKS.app to Applications and open it. If the
+menu bar shows AKS !, enable this copy in System Settings → Privacy &
+Security → Accessibility. Use + if the new app is missing. AKS checks
+for access automatically. Control–Option–P pauses or resumes it.
+This is a locally signed build without Apple notarization.
 
-Windows • Windows 10 or 11, x64
-Save AKS.exe in a writable folder and open it. Right-click its keyboard
-checkmark icon in the system tray. Ctrl+Alt+P pauses or resumes it.
-To keep your existing rules, put settings.txt, custom.txt and modes.txt next to AKS.exe.
+Windows • x64
+Extract the entire AKS-5-Windows.zip into a writable folder. Open AKS.exe
+from inside the extracted folder. Keep AKS.gguf and all DLLs beside the EXE.
+Right-click the AKS tray icon for the menu. Ctrl+Alt+P pauses or resumes.
+To reuse your rules, copy settings.txt, custom.txt and modes.txt into the
+new folder before opening the app. The Windows executable is unsigned.
 
-Try it without sending anything
-Open Preview a Rewrite from the AKS menu. Enter hi how are u and choose a
-style. Close the preview to leave the mode unchanged.
+Try it privately first
+Open Preview a Rewrite from the AKS menu. The first preview may take a
+while. One first run on an M2 Mac took 18 seconds to load and generate.
+Leave the preview open until the text appears. Later rewrites can be much
+faster. The half-second deadline only applies to sending from a chat box.
 
-Turn on automatic rewriting
-Choose Writing Mode and pick one style. Start with an empty chat box.
-Type the entire message normally, then press Enter once. AKS waits one
-second, replaces the draft and presses Return for you. In chat apps this
-can immediately send the message. In other apps Return may start a new line.
-Escape during the delay cancels the send. Typing more cancels the timer
-so you can keep writing. Moving focus or clicking elsewhere cancels it too.
+Choose Shakespearean English
+and enter hi how are u. A test result was “Good morrow! How dost thou fare?”
+For a longer test, choose Formal English and try
+  I finished the project yesterday. Can you send me the photos?
+A test result was
+  I completed the project yesterday. Could you please provide the photos?
 
-Turn it off
-Pick the same style again or choose Normal autocorrect. AKS starts in
-Normal each time. In Normal, ik becomes idk, ix becomes idc, and you can
-undo a correction with an immediate Backspace. No whole-message delay.
+The preview never sends. Close it to keep your current setting or choose
+Use Mode & Auto-Send to enable the selected mode. AI can change meaning,
+omit details or give an awkward result. Review important messages in Preview
+and use manual sending for anything sensitive.
 
-What's new in AKS 4
-Choose from 28 built-in styles, plus two editable examples on a fresh setup.
-The original seven styles still work. The new choices include
+Writing in a chat app
+1. Pick one style from Writing Mode. The model starts loading locally.
+2. Start in an empty chat box. Type an English message in one continuous
+   line. Multiple sentences are fine. AKS prepares a rewrite after about
+   180 ms of idle time, so preparation may start before you press Enter.
+3. Press Enter once. AKS can begin replacing the tracked draft and pressing
+   Return between 340 and 500 ms after Enter. That can send a chat immediately.
+   Escape or typing more during the short delay cancels the pending send.
+   The receiving app controls when text appears and what Return does.
 
-  Professional    Business, Diplomatic, Academic, Direct, Plain English
-  Conversational  Warm and Friendly, Laid-back, Enthusiastic, Text Message
-  Historical      Victorian English, Royal Court, Medieval Knight
-  Creative        Fantasy Mage, Poetic, Film Noir, Robot, Starship Crew
-  Other voices    Newsroom, Coach, Gentle, Detective
+What the indicators mean
+On Mac, check the menu bar. On Windows, hover over the tray icon.
+  AI / Rewriting      The model is loading or working.
+  Ready               Press Enter to send this rewrite.
+  Held                No accepted rewrite. Edit the message or change mode.
+  Esc                 Tracking was interrupted. Press Escape to reset it,
+                      then clear the text box and start fresh.
 
-Try this in Preview a Rewrite with Formal English
-  I can't join because I have to work. Can we play tomorrow?
-  Given that I need to work, I am unable to join. Shall we play tomorrow?
+The 500 ms limit is a send deadline. Model loading and generation can take
+longer, especially on first use, after idle time, or on a CPU. If the deadline
+passes, the original draft stays in the box. A late result never sends on its
+own. Wait for Ready, then press Enter again. If you want to send the original
+manually, pause AKS first. No network connection, account or API key is used.
 
-Examples for hi how are u
-Ancient English         Hail! How farest thou?
-Formal English          Good day. How are you today?
-Polite English          Hello! How have you been?
-Shakespearean English   Good morrow! How dost thou fare?
-Casual / Gen Z          Hey! How's it going?
-Concise English         Hi. How are you?
-Pirate English          Ahoy! How be ye?
-Royal English           Greetings, noble guest! How dost thou fare?
-My Style                Hey there! How's it going?
+Normal autocorrect
+Pick the active style again or select Normal autocorrect to turn off AI.
+AKS starts in Normal. With the default missing keys, ik becomes idk, ix
+becomes idc and idk stays idk. Backspace immediately undoes a correction.
+If E, D and C work normally, set missing= in settings.txt, save and reload.
 
-Make your own
-Open Writing Mode → Edit Custom Modes. Royal English and My Style are
-editable examples. Add a new section to modes.txt, for example
+Custom writing modes
+Open Writing Mode → Edit Custom Modes. Add a section to modes.txt, save,
+then select Reload Settings and Custom Words. Reload returns to Normal.
 
-[Guild Chat]
-base=Plain
-hi how are u=Greetings, adventurer! How goes the quest?
-thanks=Much obliged!
-suffix=Safe travels!
+[Club Chat]
+base=Polite English
+tone=clear, friendly English for a school club
+see you later=See you at the next meeting!
 
-Save the file, choose Reload Settings and Custom Words, then select the
-new mode. Reload returns to Normal. Use plain ASCII in modes.txt. The
-base can be Plain or any built-in style. Prefix and suffix are optional.
-You can define up to ten custom modes with 96 phrases each. The longest
-matching phrase wins. Whole-message overrides accept literal shorthand.
-For individual corrections, use custom.txt. Set missing=edc in settings.txt
-for the default broken keys, or missing= for a fully working keyboard.
-On Mac the files live in ~/Library/Application Support/AKS. Settings and
-custom word rules from EDC are copied on the first launch if available.
+Use plain ASCII. The optional tone line is a short style description, up to
+127 characters. It overrides the base style description. A base can be Plain
+or any of the 28 built-in writing styles. Exact whole-message replacements
+bypass AI. Other phrase substitutions happen before generation. Optional
+prefix and suffix settings are applied only if you define them. A new setup
+includes two editable examples. Up to ten custom modes are supported.
+On Mac, settings live in ~/Library/Application Support/AKS.
 
-Editing and automatic sending
-Start with an empty box and type one line of English using standard ASCII
-keyboard characters. Use Backspace, Delete and the unmodified Left and Right
-arrows to edit the line. The typed message and result must each fit within
-2,000 characters. Escape during the delay cancels the timer and keeps your
-draft available for editing. Escape again resets tracking.
+Limits and privacy
+The AI is LiquidAI LFM2.5-350M-QAD-Q4_0, a 219 MB model run with llama.cpp.
+It loads for writing modes or Preview. AKS releases the model when you
+switch to Normal, pause, or leave it idle for about one minute. System caches
+can remain. The active draft and candidate stay in local memory. AKS does
+not record typing history, contact a server or read the clipboard.
 
-If AKS detects an unsupported edit, such as a keyboard paste or a selection,
-it can beep and hold Enter. Press Escape to reset, clear the old draft and
-start with an empty box. If a rewrite fails, is too long or only changes
-capitalization or punctuation, AKS holds the tracked draft without sending.
-To send it manually, pause AKS first.
+Use standard ASCII keyboard characters. Input and output each have a
+2,000-character limit. The model also has a finite context budget. Long or
+complex drafts may be held. Backspace, Delete and plain Left/Right arrows
+are supported. Avoid pasted text, emoji, selections, existing drafts, mouse
+editing, Shift+Enter and editors that change your text as you type. AKS
+cannot read back the field to check its contents. In untracked fields or for
+slash commands, Enter may pass through and send the original. Pause for
+passwords, terminals, private data and any app where Enter should be manual.
+Some apps reject synthetic input. Live Discord delivery has not been verified.
 
-Mouse clicks, switches between fields, apps that change text as you type,
-emoji, multiline input and pre-existing text can break tracking. AKS cannot
-verify the contents of the editor. A normal Enter can still send the original
-in an untracked field. Slash commands pass through. Test with Preview before
-using a style in chat, especially for important messages.
-
-How the language rules work
-AKS processes each sentence locally, including greetings, requests, plans,
-questions, time phrases and clauses. It uses rule-based English, so difficult
-sentences may sound awkward or only gain a style-specific introduction. The
-historical styles imitate older English. They are not literal translations.
-The vocabulary index has 422,534 spelling forms. This helps recognize modern
-and historical words and restore missing letters. It does not give each word
-a synonym or cover all possible spellings. Check Word-data.txt for sources.
-
-Privacy and compatibility
-AKS keeps a single active draft in memory. It does not save typing history,
-read the clipboard or send drafts to a server. Pause before entering private
-data or using a terminal. Some secure fields and apps reject simulated typing.
-Compatibility Mode on Mac changes ordinary word correction only.
-
-The Mac app is signed locally and is not Apple-notarized.
-The Windows executable is unsigned.
+The model and runtime licenses are in the Windows folder or in the Mac app
+under Contents/Resources. Review LFM-License.txt before commercial use.
