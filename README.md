@@ -1,4 +1,4 @@
-# Ahjin’s Keyboard Assist 5
+# Ahjin’s Keyboard Assist 5.1
 
 The application is native C and Objective-C. Both platforms use the same local
 model, prompt builder, draft state and cancellation checks. Read AKS-Quick-Start.txt
@@ -31,7 +31,9 @@ in Word-data.txt. The optional generators are not part of the build.
 
 Run the packaged executable with --self-test for synthetic autocorrect events
 or --ai-test to load the real bundled model and exercise synthetic messages.
-Neither test installs a keyboard listener. On macOS use the executable under
+The model test simulates Enter before submitting each message and checks
+that an accepted result can be consumed only once. Its 60-second test timeout
+does not apply to the app. Neither test installs a keyboard listener. On macOS use the executable under
 AKS.app/Contents/MacOS/AKS. To inspect a synthetic sample with the real model
 on Apple silicon, use the style number followed by a space and a message.
 Use 0 for all styles.

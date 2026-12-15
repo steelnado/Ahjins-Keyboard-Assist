@@ -114,14 +114,15 @@ static void refresh(void) {
     if (ready && !paused && writing) {
         int state = draftStatus();
         statusItem.button.title = draft.blocked                              ? @"AKS · Esc"
-                                  : draft.pending                            ? @"AKS · Send"
+                                  : draft.pending                            ? @"AKS · Queued"
                                   : state == AI_WAIT                         ? @"AKS · AI"
                                   : state == AI_READY                        ? @"AKS · Ready"
                                   : state == AI_REFUSED || state == AI_ERROR ? @"AKS · Held"
                                                                              : @"AKS ✦";
         statusItem.button.toolTip =
             draft.blocked         ? @"Reset with Escape and start in an empty box."
-            : state == AI_WAIT    ? @"Rewriting on this Mac. Wait for Ready."
+            : draft.pending       ? @"Sending when the AI is ready. Escape cancels."
+            : state == AI_WAIT    ? @"Rewriting on this Mac. Press Enter once to queue sending."
             : state == AI_READY   ? @"Press Enter to send the rewrite."
             : state == AI_REFUSED ? @"No reliable rewrite. Edit the draft or try a different style."
             : state == AI_ERROR   ? @"AI model unavailable. Check the app resources."
@@ -321,7 +322,7 @@ static BOOL sendComposition(pid_t pid, const Rewrite *r, DispatchKey send) {
         }
     }
     if (ok && send == CGEventPostToPid)
-        ok = canEdit(pid) && msClock() <= r->deadline;
+        ok = canEdit(pid);
     if (ok)
         for (size_t i = 0; i < size; i++)
             send(pid, events[i]);
@@ -343,8 +344,13 @@ static void pollRewrite(pid_t pid, uint64_t ticket, id original) {
         return;
     }
     uint64_t now = msClock();
-    if (now < draft.due && readAI(writing, draft.text, NULL) == AI_WAIT) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(),
+    if (!writing || paused || frontPID() != pid || IsSecureEventInputEnabled()) {
+        discardDraft();
+        refresh();
+        return;
+    }
+    if (waitingForDraft(now)) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(),
                        ^{
                          pollRewrite(pid, ticket, original);
                        });
@@ -379,7 +385,7 @@ static void waitForRewrite(pid_t pid) {
           return;
       }
       submitAI(writing, draft.text);
-      uint64_t now = msClock(), target = draft.due - (SEND_LIMIT - SEND_AFTER);
+      uint64_t now = msClock(), target = draft.due;
       uint64_t delay = target > now ? target - now : 0;
       dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (delay + 1) * NSEC_PER_MSEC),
                      dispatch_get_main_queue(), ^{
@@ -678,7 +684,7 @@ static void alert(NSString *title, NSString *detail) {
                                     repeats:YES
                                       block:^(NSTimer *timer) {
                                         (void)timer;
-                                        if (draft.changed && msClock() > draft.changed + 180000)
+                                        if (!draft.pending && draft.changed && msClock() > draft.changed + 180000)
                                             blockDraft();
                                       }];
     [NSTimer scheduledTimerWithTimeInterval:0.15
@@ -692,7 +698,7 @@ static void alert(NSString *title, NSString *detail) {
                                             refresh();
                                         }
                                       }];
-    [self add:@"Ahjin’s Keyboard Assist 5.0" action:NULL].enabled = NO;
+    [self add:@"Ahjin’s Keyboard Assist 5.1" action:NULL].enabled = NO;
     compatibility = [NSUserDefaults.standardUserDefaults boolForKey:@"UseSessionQueue"];
     permissionItem = [self add:@"Enable Accessibility…" action:@selector(grant:)];
     pauseItem = [self add:@"Pause Autocorrect" action:@selector(togglePause:)];
@@ -769,7 +775,7 @@ static void alert(NSString *title, NSString *detail) {
                                               action:@selector(editStyles:)
                                        keyEquivalent:@""];
     edit.target = self;
-    [writingMenu addItemWithTitle:@"Local AI · Enter sends within 0.5 s or holds"
+    [writingMenu addItemWithTitle:@"Press Enter once · Sends when AI is ready"
                            action:NULL
                     keyEquivalent:@""]
         .enabled = NO;

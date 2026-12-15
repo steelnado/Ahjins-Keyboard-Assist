@@ -10,7 +10,10 @@ static inline void submitAI(int mode, const char *s) {
     (void)mode;
     (void)s;
 }
+static int fixtureWaiting;
 static int readAI(int mode, const char *s, char *out) {
+    if (fixtureWaiting)
+        return AI_WAIT;
     return !out || rewrite(mode, s, out) ? AI_READY : AI_REFUSED;
 }
 static inline const char *previewAI(int mode, const char *s, char *out) {

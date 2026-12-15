@@ -36,24 +36,28 @@ static int offlineAIcheck(const char *file) {
         for (const char *p = samples[i]; *p; p++)
             draftKey(*p, clockMs());
         uint64_t start = clockMs();
+        if (draftKey('\r', start) != SCHEDULE_REWRITE) {
+            rc = 22;
+            break;
+        }
         submitAI(writing, draft.text);
-        while (readAI(writing, draft.text, NULL) == AI_WAIT && clockMs() - start < 30000)
+        while (waitingForDraft(clockMs()) && clockMs() - start < 60000)
             sleepMs(10);
         int state = readAI(writing, draft.text, NULL);
-        printf("Local model test %d, %llu ms, state %d\n", i, (unsigned long long)(clockMs() - start),
+        printf("One Enter, local model test %d, %llu ms, state %d\n", i, (unsigned long long)(clockMs() - start),
                state);
         if (state == AI_ERROR || state == AI_WAIT) {
             rc = 13;
             break;
         }
         if (state == AI_REFUSED) {
-            if (!i)
+            if (!i || finishDraft(clockMs(), 1, &(Rewrite){0}) || draft.pending || !draft.len)
                 rc = 14;
             continue;
         }
         Rewrite r = {0};
-        if (draftKey('\r', 100000) == PASS_KEY || finishDraft(100339, 1, &r) ||
-            !finishDraft(100350, 1, &r) || r.erase != strlen(samples[i]) ||
+        if (!finishDraft(clockMs(), 1, &r) || draft.pending || finishDraft(clockMs(), 1, &r) ||
+            r.erase != strlen(samples[i]) ||
             !differentWords(samples[i], r.text)) {
             rc = 15;
             break;
@@ -64,7 +68,7 @@ static int offlineAIcheck(const char *file) {
     draftKey('a', 1);
     draftKey('\r', 2);
     Rewrite r = {0};
-    if (finishDraft(503, 1, &r) || draft.pending || !draft.len)
+    if (draftKey(27, 950) != HOLD_KEY || finishDraft(1000, 1, &r) || draft.pending || !draft.len)
         rc = 16;
     discardDraft();
     writingMode(BARD);

@@ -154,7 +154,7 @@ static int sendComposition(const Rewrite *r) {
     for (const unsigned char *p = (const unsigned char *)r->text; *p; p++)
         pair(buf, &n, 0, *p);
     pair(buf, &n, VK_RETURN, 0);
-    UINT sent = GetTickCount64() <= r->deadline && GetForegroundWindow() == originRoot
+    UINT sent = GetForegroundWindow() == originRoot
                     ? SendInput(n, buf, sizeof(INPUT))
                     : 0;
     if (sent && r->erase && sent < 2 * (r->advance + r->erase) + 2) {
@@ -172,19 +172,22 @@ static void commitDraft(void) {
     if (!draft.pending)
         return;
     uint64_t now = GetTickCount64();
-    if (readAI(writing, draft.text, NULL) == AI_NONE)
-        submitAI(writing, draft.text);
-    if (now + (SEND_LIMIT - SEND_AFTER) < draft.due ||
-        (now < draft.due && readAI(writing, draft.text, NULL) == AI_WAIT)) {
-        if (!SetTimer(window, 2, 12, NULL))
-            discardDraft();
-        return;
-    }
     HWND field = NULL;
     HKL lang = NULL;
     int valid = !paused && writing && target(&field, &lang) && field == originField &&
                 GetForegroundWindow() == originRoot && eligible(field) && !down(VK_SHIFT) &&
                 !down(VK_CONTROL) && !down(VK_MENU) && !down(VK_LWIN) && !down(VK_RWIN);
+    if (!valid || !draft.pending) {
+        discardDraft();
+        return;
+    }
+    if (draftStatus() == AI_NONE)
+        submitAI(writing, draft.text);
+    if (waitingForDraft(now)) {
+        if (!SetTimer(window, 2, 20, NULL))
+            discardDraft();
+        return;
+    }
     Rewrite r = {0};
     if (finishDraft(now, valid, &r) && GetForegroundWindow() == originRoot) {
         if (!sendComposition(&r))
@@ -345,6 +348,7 @@ static BOOL tray(DWORD action) {
         wcscat(wcscpy(icon.szTip, L"AKS | "), label);
         int state = draftStatus();
         wcscat(icon.szTip, draft.blocked                              ? L" | Esc to reset"
+                           : draft.pending                            ? L" | Queued - Esc cancels"
                            : state == AI_WAIT                         ? L" | Rewriting..."
                            : state == AI_READY                        ? L" | Ready - press Enter"
                            : state == AI_REFUSED || state == AI_ERROR ? L" | Held - edit your message"
@@ -478,7 +482,7 @@ static void menu(void) {
     HMENU h = CreatePopupMenu();
     if (!h)
         return;
-    AppendMenuW(h, MF_STRING | MF_GRAYED, 0, L"Ahjin’s Keyboard Assist  5.0");
+    AppendMenuW(h, MF_STRING | MF_GRAYED, 0, L"Ahjin’s Keyboard Assist  5.1");
     HMENU choices = CreatePopupMenu();
     for (int i = 0; i < FIRST_CUSTOM + styles.count; i++) {
         WCHAR title[64];
@@ -489,7 +493,7 @@ static void menu(void) {
     }
     AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
     AppendMenuW(choices, MF_STRING, EDITMODES, L"Edit Custom Modes...");
-    AppendMenuW(choices, MF_STRING | MF_GRAYED, 0, L"Local AI | Enter sends within 0.5 s or holds");
+    AppendMenuW(choices, MF_STRING | MF_GRAYED, 0, L"Press Enter once | Sends when AI is ready");
     WCHAR title[64], caption[100];
     modeTitle(writing, title);
     wcscat(wcscpy(caption, L"Writing Mode  |  "), title);
@@ -550,7 +554,7 @@ static LRESULT CALLBACK handler(HWND h, UINT msg, WPARAM w, LPARAM l) {
     case WM_TIMER:
         if (w == 6) {
             static int previousState;
-            int current = draftStatus();
+            int current = draft.pending ? -1 : draftStatus();
             if (current != previousState) {
                 previousState = current;
                 tray(NIM_MODIFY);
@@ -566,7 +570,7 @@ static LRESULT CALLBACK handler(HWND h, UINT msg, WPARAM w, LPARAM l) {
         }
         if (w == 2)
             commitDraft();
-        if (w == 3 && draft.changed && GetTickCount64() - draft.changed > 180000)
+        if (w == 3 && !draft.pending && draft.changed && GetTickCount64() - draft.changed > 180000)
             blockDraft();
         return 0;
     case WM_TRAY:

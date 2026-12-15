@@ -55,12 +55,18 @@ int main() {
         uint64_t start = msClock();
         if (draftKey('\r', start) != SCHEDULE_REWRITE)
             return 2;
+        fixtureWaiting = 1;
         __block BOOL done = NO;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 360 * NSEC_PER_MSEC),
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 850 * NSEC_PER_MSEC),
                        dispatch_get_main_queue(), ^{
                          Rewrite r = {0};
+                         if (finishDraft(msClock(), 1, &r) || !draft.pending)
+                             abort();
+                         fixtureWaiting = 0;
                          if (finishDraft(msClock(), 1, &r))
                              sendComposition(0, &r, localSend);
+                         if (finishDraft(msClock(), 1, &r) || draft.pending)
+                             abort();
                          done = YES;
                        });
         while (!done && msClock() - start < 2100) {

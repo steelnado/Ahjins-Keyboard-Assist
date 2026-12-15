@@ -293,6 +293,7 @@ static void modeTest(HWND second) {
     activeTestField = field;
     focus = field;
     writingMode(BARD);
+    fixtureWaiting = 1;
     uint64_t start = GetTickCount64();
     typeSample("hi how are u\r");
     holding = 0;
@@ -302,12 +303,18 @@ static void modeTest(HWND second) {
     assert(!strcmp(got, "hi how are u"));
     MSG m;
     while (GetTickCount64() - start < 2500 && !sentCount) {
+        if (fixtureWaiting) {
+            assert(draft.pending && !sentCount);
+            if (GetTickCount64() - start >= 850)
+                fixtureWaiting = 0;
+        }
         if (PeekMessageW(&m, window, WM_TIMER, WM_TIMER, PM_REMOVE))
             commitDraft();
         Sleep(5);
     }
     uint64_t duration = GetTickCount64() - start;
-    assert(sentCount == 1 && duration >= SEND_AFTER && duration <= SEND_LIMIT);
+    commitDraft();
+    assert(!draft.pending && sentCount == 1 && duration >= 850 && duration < 2500);
     printf("Windows timed send after %llu ms\n", (unsigned long long)duration);
     verifyField("Good morrow! How dost thou fare?");
     for (int mode = 1; mode < FIRST_CUSTOM + styles.count; mode++) {
@@ -315,7 +322,7 @@ static void modeTest(HWND second) {
         typeSample("hi how are u\r");
         holding = 0;
         assert(draft.pending);
-        draft.due = GetTickCount64()+150;
+        draft.due = GetTickCount64();
         commitDraft();
         char wanted[AKS_OUT];
         assert(rewrite(mode, "hi how are u", wanted));
@@ -328,12 +335,12 @@ static void modeTest(HWND second) {
     SendMessageW(field, EM_SETSEL, 11, 11);
     typeSample("\r");
     holding = 0;
-    draft.due = GetTickCount64()+150;
+    draft.due = GetTickCount64();
     commitDraft();
     verifyField("Good day. How are you today?");
     typeSample("I like to play games\r");
     holding = 0;
-    draft.due = GetTickCount64()+150;
+    draft.due = GetTickCount64();
     commitDraft();
     verifyField("I enjoy playing games.");
     int n = sentCount;
@@ -341,7 +348,7 @@ static void modeTest(HWND second) {
     typeSample("hi\r");
     holding = 0;
     activeTestField = second;
-    draft.due = GetTickCount64()+150;
+    draft.due = GetTickCount64();
     commitDraft();
     activeTestField = field;
     verifyField("hi");

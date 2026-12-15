@@ -5,7 +5,7 @@
 #else
 #include "worker.h"
 #endif
-enum { SEND_AFTER = 340, SEND_LIMIT = 500 };
+enum { SEND_AFTER = 340 };
 // One active, opt-in composition. A cursor offset lets corrections in the
 // middle of a line participate without selecting an entire document.
 typedef struct {
@@ -38,7 +38,7 @@ enum { MOVE_LEFT = 256, MOVE_RIGHT, DELETE_FORWARD };
 static int draftKey(int c, uint64_t now) {
     if (!writing)
         return PASS_KEY;
-    if (draft.changed && now > draft.changed + 180000)
+    if (!draft.pending && draft.changed && now > draft.changed + 180000)
         blockDraft();
     if (c == 27) {
         if (draft.pending) {
@@ -63,7 +63,7 @@ static int draftKey(int c, uint64_t now) {
             discardDraft();
             return PASS_KEY;
         }
-        draft.due = now + SEND_LIMIT;
+        draft.due = now + SEND_AFTER;
         draft.pending = 1;
         return SCHEDULE_REWRITE;
     }
@@ -107,8 +107,11 @@ static int draftKey(int c, uint64_t now) {
 typedef struct {
     char text[AKS_OUT];
     unsigned erase, advance;
-    uint64_t deadline;
 } Rewrite;
+// due is the earliest dispatch time. Only a matching, completed job can consume Enter.
+static inline int waitingForDraft(uint64_t now) {
+    return draft.pending && (now < draft.due || draftStatus() == AI_WAIT);
+}
 static int finishDraft(uint64_t now, int sameTarget, Rewrite *result) {
     if (!draft.pending)
         return 0;
@@ -116,15 +119,16 @@ static int finishDraft(uint64_t now, int sameTarget, Rewrite *result) {
         discardDraft();
         return 0;
     }
-    if (now + (SEND_LIMIT - SEND_AFTER) < draft.due)
+    if (now < draft.due)
         return 0;
-    if (now > draft.due || readAI(writing, draft.text, result->text) != AI_READY ||
-        !differentWords(draft.text, result->text)) {
+    int state = readAI(writing, draft.text, result->text);
+    if (state == AI_WAIT)
+        return 0;
+    if (state != AI_READY || !differentWords(draft.text, result->text)) {
         memset(result, 0, sizeof *result);
         draft.pending = 0;
         return 0;
     }
-    result->deadline = draft.due;
     result->advance = draft.len - draft.cursor;
     result->erase = draft.len;
     discardDraft();

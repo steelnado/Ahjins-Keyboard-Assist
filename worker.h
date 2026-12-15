@@ -99,7 +99,7 @@ static void *workAI(void *arg)
         Message m = {0};
         int warm = 0, active = 0;
         LOCK();
-        if (box.updated && clockMs() > box.updated + 60000) {
+        if (box.state != AI_WAIT && box.updated && clockMs() > box.updated + 60000) {
             memset(&box, 0, sizeof box);
             revision++;
         }

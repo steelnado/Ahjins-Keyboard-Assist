@@ -1,19 +1,19 @@
-AHJIN’S KEYBOARD ASSIST  •  AKS 5
+AHJIN’S KEYBOARD ASSIST  •  AKS 5.1
 Local AI writing modes for macOS and Windows
 
 Install
-Quit any older AKS or EDC Autocorrect instance before opening version 5.
+Quit any older AKS or EDC Autocorrect instance before opening version 5.1.
 Use one copy at a time. Keep your existing settings and custom rules.
 
 Mac • Apple silicon or Intel, macOS 13 or later
-Unzip AKS-5-Mac.zip, move AKS.app to Applications and open it. If the
+Unzip AKS-5.1-Mac.zip, move AKS.app to Applications and open it. If the
 menu bar shows AKS !, enable this copy in System Settings → Privacy &
 Security → Accessibility. Use + if the new app is missing. AKS checks
 for access automatically. Control–Option–P pauses or resumes it.
 This is a locally signed build without Apple notarization.
 
 Windows • x64
-Extract the entire AKS-5-Windows.zip into a writable folder. Open AKS.exe
+Extract the entire AKS-5.1-Windows.zip into a writable folder. Open AKS.exe
 from inside the extracted folder. Keep AKS.gguf and all DLLs beside the EXE.
 Right-click the AKS tray icon for the menu. Ctrl+Alt+P pauses or resumes.
 To reuse your rules, copy settings.txt, custom.txt and modes.txt into the
@@ -23,7 +23,7 @@ Try it privately first
 Open Preview a Rewrite from the AKS menu. The first preview may take a
 while. One first run on an M2 Mac took 18 seconds to load and generate.
 Leave the preview open until the text appears. Later rewrites can be much
-faster. The half-second deadline only applies to sending from a chat box.
+faster.
 
 Choose Shakespearean English
 and enter hi how are u. A test result was “Good morrow! How dost thou fare?”
@@ -42,24 +42,27 @@ Writing in a chat app
 2. Start in an empty chat box. Type an English message in one continuous
    line. Multiple sentences are fine. AKS prepares a rewrite after about
    180 ms of idle time, so preparation may start before you press Enter.
-3. Press Enter once. AKS can begin replacing the tracked draft and pressing
-   Return between 340 and 500 ms after Enter. That can send a chat immediately.
-   Escape or typing more during the short delay cancels the pending send.
-   The receiving app controls when text appears and what Return does.
+3. Press Enter once. Stay in the same chat box. AKS waits for the local
+   model, replaces the draft with the accepted rewrite and presses Return
+   once. In apps like Discord, that normally sends the message. In some
+   editors, Return inserts a new line instead.
+4. Press Escape to cancel while Queued. Typing more, clicking or switching
+   apps also cancels a queued send. Once delivery starts it cannot be undone
+   by pressing Escape. Even a ready rewrite has a brief 340 ms delay.
 
 What the indicators mean
 On Mac, check the menu bar. On Windows, hover over the tray icon.
-  AI / Rewriting      The model is loading or working.
-  Ready               Press Enter to send this rewrite.
+  AI / Rewriting      The model is working. You can press Enter now.
+  Ready               The rewrite is prepared. Press Enter once to send.
+  Queued              Enter was received. Leave the chat focused and wait.
   Held                No accepted rewrite. Edit the message or change mode.
   Esc                 Tracking was interrupted. Press Escape to reset it,
                       then clear the text box and start fresh.
 
-The 500 ms limit is a send deadline. Model loading and generation can take
-longer, especially on first use, after idle time, or on a CPU. If the deadline
-passes, the original draft stays in the box. A late result never sends on its
-own. Wait for Ready, then press Enter again. If you want to send the original
-manually, pause AKS first. No network connection, account or API key is used.
+There is no half-second cutoff. Loading and generation may take several
+seconds on first use or after idle time. If a tracked rewrite fails, the
+draft stays unsent. To send the original manually, pause AKS first.
+No network connection, account or API key is used.
 
 Normal autocorrect
 Pick the active style again or select Normal autocorrect to turn off AI.

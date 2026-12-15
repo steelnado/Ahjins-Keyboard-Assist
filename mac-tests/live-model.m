@@ -78,7 +78,7 @@ static napi_value run(napi_env env, napi_callback_info info) {
     for (size_t j = 0; j < len; j++) {
         UniChar c = text[j] == '\b' ? 127 : text[j];
         if (c == 1) {
-            draftKey(MOVE_LEFT, 1000 + j);
+            draftKey(MOVE_LEFT, clockMs());
             for (int d = 1; d >= 0; --d) {
                 CGEventRef left = CGEventCreateKeyboardEvent(NULL, kVK_LeftArrow, d);
                 CGEventSetFlags(left, kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn);
@@ -93,24 +93,24 @@ static napi_value run(napi_env env, napi_callback_info info) {
             CGEventRef e = CGEventCreateKeyboardEvent(NULL, strokes[c].code, d);
             CGEventSetFlags(e, strokes[c].shifted ? kCGEventFlagMaskShift : 0);
             CGEventKeyboardSetUnicodeString(e, 1, &c);
-            if (d && draftKey(c, 1000 + j) != PASS_KEY)
+            if (d && draftKey(c, clockMs()) != PASS_KEY)
                 abort();
             deliver(NULL, e);
             CFRelease(e);
         }
     }
-    submitAI(writing, draft.text);
     uint64_t begin = clockMs();
-    while (readAI(writing, draft.text, NULL) == AI_WAIT && clockMs() - begin < 15000)
+    if (draftKey('\r', begin) != SCHEDULE_REWRITE)
+        abort();
+    submitAI(writing, draft.text);
+    while (waitingForDraft(clockMs()) && clockMs() - begin < 60000)
         usleep(10000);
     if (readAI(writing, draft.text, NULL) != AI_READY) {
         napi_throw_error(env, NULL, "test rewrite held");
         return NULL;
     }
-    if (draftKey('\r', 2000) != SCHEDULE_REWRITE)
-        abort();
     Rewrite rewriteResult = {0};
-    if (finishDraft(2339, 1, &rewriteResult) || !finishDraft(2340, 1, &rewriteResult))
+    if (!finishDraft(clockMs(), 1, &rewriteResult) || finishDraft(clockMs(), 1, &rewriteResult))
         abort();
     if (!sendComposition(0, &rewriteResult, sendLocal))
         abort();
