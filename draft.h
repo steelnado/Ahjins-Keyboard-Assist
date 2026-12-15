@@ -1,10 +1,10 @@
 #pragma once
 #include "styles.h"
-// Opt-in, single live composition only. Discard on focus changes and edits
-// that move the caret in ways we cannot follow. Never persist drafts.
+// One active, opt-in composition. A cursor offset lets corrections in the
+// middle of a line participate without selecting an entire document.
 typedef struct {
     char text[AKS_MAX + 1];
-    unsigned len;
+    unsigned len, cursor;
     int pending, blocked;
     uint64_t due, changed;
 } Draft;
@@ -22,21 +22,32 @@ static void blockDraft(void) {
     discardDraft();
     draft.blocked = 1;
 }
-enum { PASS_KEY, HOLD_KEY, SCHEDULE_REWRITE };
+enum { PASS_KEY, HOLD_KEY, SCHEDULE_REWRITE, UNSAFE_DRAFT };
+enum { MOVE_LEFT = 256, MOVE_RIGHT, DELETE_FORWARD };
 static int draftKey(int c, uint64_t now) {
     if (!writing)
         return PASS_KEY;
     if (draft.changed && now > draft.changed + 180000)
-        discardDraft();
+        blockDraft();
     if (c == 27) {
-        int was = draft.pending;
+        if (draft.pending) {
+            draft.pending = 0;
+            return HOLD_KEY;
+        }
+        int blocked = draft.blocked;
         discardDraft();
-        return was ? HOLD_KEY : PASS_KEY;
+        return blocked ? HOLD_KEY : PASS_KEY;
     }
+    if (c == '\t') {
+        discardDraft();
+        return PASS_KEY;
+    }
+    if (draft.blocked)
+        return c == '\r' ? UNSAFE_DRAFT : PASS_KEY;
     if (c == '\r') {
         if (draft.pending)
             return HOLD_KEY;
-        if (!draft.len || draft.blocked || !*skipSpace(draft.text) || *skipSpace(draft.text) == '/') {
+        if (!draft.len || !*skipSpace(draft.text) || *skipSpace(draft.text) == '/') {
             discardDraft();
             return PASS_KEY;
         }
@@ -46,27 +57,43 @@ static int draftKey(int c, uint64_t now) {
     }
     draft.pending = 0;
     draft.changed = now;
-    if (c == '\b') {
-        if (draft.len)
-            draft.text[--draft.len] = 0;
-        else
+    if (c == MOVE_LEFT) {
+        if (draft.cursor)
+            draft.cursor--;
+        else if (draft.len)
             blockDraft();
+    } else if (c == MOVE_RIGHT) {
+        if (draft.cursor < draft.len)
+            draft.cursor++;
+    } else if (c == '\b' || c == DELETE_FORWARD) {
+        if (c == '\b') {
+            if (!draft.cursor) {
+                if (draft.len)
+                    blockDraft();
+                return PASS_KEY;
+            }
+            draft.cursor--;
+        }
+        if (draft.cursor < draft.len) {
+            memmove(draft.text + draft.cursor, draft.text + draft.cursor + 1, draft.len - draft.cursor);
+            draft.text[draft.len--] = 0;
+        }
     } else if (c >= 32 && c <= 126) {
         if (draft.len == AKS_MAX)
             blockDraft();
-        if (!draft.blocked) {
-            draft.text[draft.len++] = (char)c;
-            draft.text[draft.len] = 0;
+        else {
+            memmove(draft.text + draft.cursor + 1, draft.text + draft.cursor,
+                    draft.len - draft.cursor + 1);
+            draft.text[draft.cursor++] = (char)c;
+            draft.len++;
         }
-    } else if (c == '\t')
-        discardDraft();
-    else
+    } else
         blockDraft();
     return PASS_KEY;
 }
 typedef struct {
     char text[AKS_OUT];
-    unsigned erase;
+    unsigned erase, advance;
 } Rewrite;
 static int finishDraft(uint64_t now, int sameTarget, Rewrite *result) {
     if (!draft.pending)
@@ -77,12 +104,13 @@ static int finishDraft(uint64_t now, int sameTarget, Rewrite *result) {
     }
     if (now < draft.due)
         return 0;
-    result->erase = draft.len;
-    int ok = rewrite(writing, draft.text, result->text);
-    if (ok && !strcmp(draft.text, result->text)) {
-        result->erase = 0;
-        result->text[0] = 0;
+    if (!rewrite(writing, draft.text, result->text) || !differentWords(draft.text, result->text)) {
+        memset(result, 0, sizeof *result);
+        draft.pending = 0;
+        return 0;
     }
+    result->advance = draft.len - draft.cursor;
+    result->erase = draft.len;
     discardDraft();
-    return ok;
+    return 1;
 }

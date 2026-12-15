@@ -7,10 +7,69 @@
 #define AKS_OUT 8192
 #define PRESETS 10
 #define MODE_RULES 96
-enum { NORMAL, ANCIENT, FORMAL, POLITE, BARD, CASUAL, BRIEF, PIRATE, FIRST_CUSTOM };
-static const char *styleNames[] = {"Normal autocorrect", "Ancient English",       "Formal English",
-                                   "Polite English",     "Shakespearean English", "Casual / Gen Z",
-                                   "Concise English",    "Pirate English"};
+enum {
+    NORMAL,
+    ANCIENT,
+    FORMAL,
+    POLITE,
+    BARD,
+    CASUAL,
+    BRIEF,
+    PIRATE,
+    BUSINESS,
+    DIPLOMAT,
+    ACADEMIC,
+    DIRECT,
+    PLAIN,
+    WARM,
+    CHILL,
+    EXCITED,
+    TEXTING,
+    VICTORIAN,
+    COURT,
+    KNIGHT,
+    MAGE,
+    POET,
+    NOIR,
+    ROBOT,
+    SPACE,
+    NEWS,
+    COACH,
+    GENTLE,
+    DETECTIVE,
+    FIRST_CUSTOM
+};
+static const char *styleNames[] = {"Normal autocorrect",
+                                   "Ancient English",
+                                   "Formal English",
+                                   "Polite English",
+                                   "Shakespearean English",
+                                   "Casual / Gen Z",
+                                   "Concise English",
+                                   "Pirate English",
+                                   "Business",
+                                   "Diplomatic",
+                                   "Academic",
+                                   "Direct",
+                                   "Plain English",
+                                   "Warm and Friendly",
+                                   "Laid-back",
+                                   "Enthusiastic",
+                                   "Text Message",
+                                   "Victorian English",
+                                   "Royal Court",
+                                   "Medieval Knight",
+                                   "Fantasy Mage",
+                                   "Poetic",
+                                   "Film Noir",
+                                   "Robot",
+                                   "Starship Crew",
+                                   "Newsroom",
+                                   "Coach",
+                                   "Gentle",
+                                   "Detective"};
+_Static_assert(COUNT(styleNames) == FIRST_CUSTOM, "Missing style title");
+#include "voices.h"
 typedef struct {
     char src[96], dst[256];
 } Phrase;
@@ -218,6 +277,49 @@ static const Pair normalize[] = {{"hello guys", "hello everyone"},
                                  {"how ru", "how are you"},
                                  {"how's it going", "how are you"},
                                  {"how are u", "how are you"},
+                                 {"how ar u", "how are you"},
+                                 {"how ar you", "how are you"},
+                                 {"ar u", "are you"},
+                                 {"ar you", "are you"},
+                                 {"an u", "can you"},
+                                 {"an you", "can you"},
+                                 {"i ant", "I cannot"},
+                                 {"i an", "I can"},
+                                 {"what ar", "what are"},
+                                 {"when ar", "when are"},
+                                 {"where ar", "where are"},
+                                 {"wanna play", "want to play"},
+                                 {"im gonna", "I am going to"},
+                                 {"i dunno", "I do not know"},
+                                 {"dunno", "I do not know"},
+                                 {"whatcha doing", "what are you doing"},
+                                 {"wyd rn", "what are you doing right now"},
+                                 {"wym", "what do you mean"},
+                                 {"wdym", "what do you mean"},
+                                 {"wya rn", "where are you right now"},
+                                 {"ofc", "of course"},
+                                 {"tyvm", "thank you very much"},
+                                 {"dw", "do not worry"},
+                                 {"yall", "you all"},
+                                 {"gonna be", "going to be"},
+                                 {"cmon", "come on"},
+                                 {"tryna", "trying to"},
+                                 {"its been", "it has been"},
+                                 {"its a", "it is a"},
+                                 {"its not", "it is not"},
+                                 {"ill help", "I will help"},
+                                 {"ill send", "I will send"},
+                                 {"ill come", "I will come"},
+                                 {"havent", "have not"},
+                                 {"haven't", "have not"},
+                                 {"wasnt", "was not"},
+                                 {"wasn't", "was not"},
+                                 {"wouldnt", "would not"},
+                                 {"wouldn't", "would not"},
+                                 {"shouldnt", "should not"},
+                                 {"shouldn't", "should not"},
+                                 {"couldnt", "could not"},
+                                 {"couldn't", "could not"},
                                  {"how you doing", "how are you"},
                                  {"how do u do", "how are you"},
                                  {"how do you do", "how are you"},
@@ -601,6 +703,8 @@ static void go(Text *out, const char *s, int phase, int mode, const Preset *p) {
         }
         if (!wordChar(*s)) {
             char c = *s++;
+            if (phase == 1 && ends(c) && out->n && ends(out->s[out->n - 1]))
+                continue;
             if (ends(c)) {
                 initial = 1;
                 question = 0;
@@ -635,8 +739,9 @@ static void go(Text *out, const char *s, int phase, int mode, const Preset *p) {
                         consumed = strlen(r->from);
                         break;
                     }
-            if (!value && x && (!x->asTyped || x->asTyped < 30000 || x->shortForm) && n < TOKEN_CAP &&
-                (!(*s >= 'A' && *s <= 'Z') || x->shortForm || !x->asTyped)) {
+            if (!value && n < TOKEN_CAP &&
+                ((!x && n >= 6) || (x && (x->shortForm || (!x->asTyped && (n < 3 || !lexFlags(key)) &&
+                                                           lower(*s) == *s))))) {
                 char raw[TOKEN_CAP];
                 memcpy(raw, s, n);
                 raw[n] = 0;
@@ -772,6 +877,7 @@ static void go(Text *out, const char *s, int phase, int mode, const Preset *p) {
         }
     }
 }
+#include "sentence.h"
 static int rewrite(int style, const char *input, char result[AKS_OUT]) {
     if (style < 1 || style >= FIRST_CUSTOM + styles.count || !input || !*input ||
         strlen(input) > AKS_MAX)
@@ -808,7 +914,10 @@ static int rewrite(int style, const char *input, char result[AKS_OUT]) {
         add(&final, p->pre);
         add(&final, " ");
     }
-    go(&final, text, 2, mode, p);
+    if (mode)
+        rewriteSentences(&final, text, mode, p);
+    else
+        go(&final, text, 2, NORMAL, p);
     if (p && *p->post) {
         add(&final, " ");
         add(&final, p->post);

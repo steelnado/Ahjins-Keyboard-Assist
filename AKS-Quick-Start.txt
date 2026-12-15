@@ -1,18 +1,19 @@
-AHJIN’S KEYBOARD ASSIST  •  AKS 3.0
+AHJIN’S KEYBOARD ASSIST  •  AKS 4.0
 
 Start here
-Quit EDC Autocorrect first. Run only one copy of AKS.
+Quit AKS 3 or EDC Autocorrect before starting AKS 4. Run only one copy.
 
 Mac • macOS 13 or later, Apple silicon or Intel
 Unzip AKS-Mac.zip, move AKS.app to Applications and open it.
 In System Settings → Privacy & Security → Accessibility, enable AKS.
-An older EDC approval does not cover AKS. Use + to add AKS.app if needed.
+If you see AKS ! after upgrading, use + to add the new copy of AKS.app.
+If macOS still lists only the old copy, remove the old entry and add AKS 4.
 Look for AKS in the menu bar. Control–Option–P pauses or resumes it.
 
 Windows • Windows 10 or 11, x64
 Save AKS.exe in a writable folder and open it. Right-click its keyboard
 checkmark icon in the system tray. Ctrl+Alt+P pauses or resumes it.
-To keep your existing rules, put your settings.txt and custom.txt next to AKS.exe.
+To keep your existing rules, put settings.txt, custom.txt and modes.txt next to AKS.exe.
 
 Try it without sending anything
 Open Preview a Rewrite from the AKS menu. Enter hi how are u and choose a
@@ -30,6 +31,20 @@ Turn it off
 Pick the same style again or choose Normal autocorrect. AKS starts in
 Normal each time. In Normal, ik becomes idk, ix becomes idc, and you can
 undo a correction with an immediate Backspace. No whole-message delay.
+
+What's new in AKS 4
+Choose from 28 built-in styles, plus two editable examples on a fresh setup.
+The original seven styles still work. The new choices include
+
+  Professional    Business, Diplomatic, Academic, Direct, Plain English
+  Conversational  Warm and Friendly, Laid-back, Enthusiastic, Text Message
+  Historical      Victorian English, Royal Court, Medieval Knight
+  Creative        Fantasy Mage, Poetic, Film Noir, Robot, Starship Crew
+  Other voices    Newsroom, Coach, Gentle, Detective
+
+Try this in Preview a Rewrite with Formal English
+  I can't join because I have to work. Can we play tomorrow?
+  Given that I need to work, I am unable to join. Shall we play tomorrow?
 
 Examples for hi how are u
 Ancient English         Hail! How farest thou?
@@ -62,19 +77,38 @@ for the default broken keys, or missing= for a fully working keyboard.
 On Mac the files live in ~/Library/Application Support/AKS. Settings and
 custom word rules from EDC are copied on the first launch if available.
 
-Limits and privacy
-The styles use offline phrase and grammar rules. Ancient English is an
-archaic style. Unfamiliar sentences may change very little or sound awkward.
-Use the preview before sending important messages. For automatic rewriting,
-type a single continuous line of English with standard keyboard characters,
-up to 2,000 characters including the rewrite. Backspace works while typing.
-Pastes, emoji, moving the caret, Shift+Enter, and editing existing text can
-bypass rewriting or leave only the latest portion available. A normal
-Enter can then send the original text. Slash commands pass through.
+Editing and automatic sending
+Start with an empty box and type one line of English using standard ASCII
+keyboard characters. Use Backspace, Delete and the unmodified Left and Right
+arrows to edit the line. The typed message and result must each fit within
+2,000 characters. Escape during the delay cancels the timer and keeps your
+draft available for editing. Escape again resets tracking.
 
-Writing modes keep the active typed draft in memory. AKS does not save
-typing history or contact a server. Pause before entering private data or
-using a terminal. Some secure fields and apps reject simulated typing.
+If AKS detects an unsupported edit, such as a keyboard paste or a selection,
+it can beep and hold Enter. Press Escape to reset, clear the old draft and
+start with an empty box. If a rewrite fails, is too long or only changes
+capitalization or punctuation, AKS holds the tracked draft without sending.
+To send it manually, pause AKS first.
+
+Mouse clicks, switches between fields, apps that change text as you type,
+emoji, multiline input and pre-existing text can break tracking. AKS cannot
+verify the contents of the editor. A normal Enter can still send the original
+in an untracked field. Slash commands pass through. Test with Preview before
+using a style in chat, especially for important messages.
+
+How the language rules work
+AKS processes each sentence locally, including greetings, requests, plans,
+questions, time phrases and clauses. It uses rule-based English, so difficult
+sentences may sound awkward or only gain a style-specific introduction. The
+historical styles imitate older English. They are not literal translations.
+The vocabulary index has 422,534 spelling forms. This helps recognize modern
+and historical words and restore missing letters. It does not give each word
+a synonym or cover all possible spellings. Check Word-data.txt for sources.
+
+Privacy and compatibility
+AKS keeps a single active draft in memory. It does not save typing history,
+read the clipboard or send drafts to a server. Pause before entering private
+data or using a terminal. Some secure fields and apps reject simulated typing.
 Compatibility Mode on Mac changes ordinary word correction only.
 
 The Mac app is signed locally and is not Apple-notarized.

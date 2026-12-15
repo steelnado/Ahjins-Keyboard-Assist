@@ -7,6 +7,7 @@
 #include "slang.h"
 
 #define COUNT(x) (sizeof(x) / sizeof((x)[0]))
+#include "lexicon.h"
 #define TOKEN_CAP 64
 #define RESULT_CAP 160
 #define SLOTS (1u << 18)
@@ -155,9 +156,12 @@ static int correct(Engine *e, const char *raw, char out[RESULT_CAP]) {
     }
     key[n] = 0;
     Entry *x = lookup(e, key, 0);
-    if (!x)
-        return 0;
-    const char *to = x->custom;
+    const char *to = x ? x->custom : NULL;
+    // Custom rules and explicit chat keys always have precedence.
+    if (!x) {
+        if (n < 6 || caps || e->missing != mask("edc") || !(to = rareFix(key)))
+            return 0;
+    }
     if (!to) {
         if (small && innerCaps)
             return 0;
@@ -166,6 +170,8 @@ static int correct(Engine *e, const char *raw, char out[RESULT_CAP]) {
         if (x->shortForm)
             to = x->shortForm;
         else {
+            if (n >= 5 && !x->asTyped && lexFlags(key))
+                return 0;
             if (!x->bestFreq || x->bestFreq < (uint64_t)e->ratio * x->asTyped)
                 return 0;
             to = words + x->best;

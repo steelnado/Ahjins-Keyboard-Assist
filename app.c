@@ -133,9 +133,13 @@ static void physical(INPUT *buf, UINT *n, WORD vk, DWORD flags) {
 }
 static int sendComposition(const Rewrite *r) {
     UINT n = 0;
-    INPUT *buf = calloc(4 + 2 * (r->erase + strlen(r->text)), sizeof(INPUT));
+    INPUT *buf = calloc(4 + 2 * (r->advance + r->erase + strlen(r->text)), sizeof(INPUT));
     if (!buf)
         return 0;
+    for (unsigned i = 0; i < r->advance; i++) {
+        physical(buf, &n, VK_RIGHT, KEYEVENTF_EXTENDEDKEY);
+        physical(buf, &n, VK_RIGHT, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP);
+    }
     if (r->erase) {
         physical(buf, &n, VK_SHIFT, 0);
         for (unsigned i = 0; i < r->erase; i++) {
@@ -148,7 +152,7 @@ static int sendComposition(const Rewrite *r) {
         pair(buf, &n, 0, *p);
     pair(buf, &n, VK_RETURN, 0);
     UINT sent = SendInput(n, buf, sizeof(INPUT));
-    if (sent && r->erase && sent < 2 * r->erase + 2) {
+    if (sent && r->erase && sent < 2 * (r->advance + r->erase) + 2) {
         INPUT release = {0};
         UINT pos = 0;
         physical(&release, &pos, VK_SHIFT, KEYEVENTF_KEYUP);
@@ -193,7 +197,13 @@ static int process(const KBDLLHOOKSTRUCT *k) {
         return 0;
     if (vk == VK_CONTROL || vk == VK_LCONTROL || vk == VK_RCONTROL || vk == VK_LWIN || vk == VK_RWIN ||
         down(VK_CONTROL) || down(VK_MENU) || down(VK_LWIN) || down(VK_RWIN)) {
-        discardDraft();
+        if (writing && (draft.len || draft.blocked || (vk == 'V' && down(VK_CONTROL)))) {
+            if (target(&focus, &layout) && eligible(focus))
+                blockDraft();
+            else
+                discardDraft();
+        } else
+            discardDraft();
         return 0;
     }
     if (!target(&focus, &layout)) {
@@ -214,16 +224,22 @@ static int process(const KBDLLHOOKSTRUCT *k) {
     if (writing && vk == VK_ESCAPE)
         return draftKey(27, GetTickCount64()) == HOLD_KEY;
     if (writing && vk == VK_RETURN && down(VK_SHIFT)) {
-        discardDraft();
+        if (draft.len)
+            blockDraft();
         return 0;
     }
     if (k->time - last > 10000)
         reset(&token);
     last = k->time;
     int shift = down(VK_SHIFT), c = 0;
-    if (vk == VK_BACK || vk == VK_TAB || vk == VK_RETURN || vk == VK_SPACE) {
+    if (writing && !shift && (vk == VK_LEFT || vk == VK_RIGHT || vk == VK_DELETE))
+        c = vk == VK_LEFT ? MOVE_LEFT : vk == VK_RIGHT ? MOVE_RIGHT : DELETE_FORWARD;
+    else if (vk == VK_BACK || vk == VK_TAB || vk == VK_RETURN || vk == VK_SPACE) {
         if (shift && (vk == VK_BACK || vk == VK_TAB)) {
-            discardDraft();
+            if (writing && vk == VK_BACK && draft.len)
+                blockDraft();
+            else
+                discardDraft();
             return 0;
         }
         c = (int)vk;
@@ -234,7 +250,10 @@ static int process(const KBDLLHOOKSTRUCT *k) {
         keys[VK_SHIFT] = shift ? 128 : 0;
         int n = ToUnicodeEx(vk, k->scanCode, keys, chars, COUNT(chars), 4, layout);
         if (!n) {
-            discardDraft();
+            if (writing && (draft.len || draft.blocked))
+                blockDraft();
+            else
+                discardDraft();
             return 0;
         }
         if (n == 1 && chars[0] >= 32 && chars[0] < 127)
@@ -242,6 +261,8 @@ static int process(const KBDLLHOOKSTRUCT *k) {
     }
     if (writing) {
         int result = draftKey(c, GetTickCount64());
+        if (result == UNSAFE_DRAFT)
+            MessageBeep(MB_ICONWARNING);
         if (result == SCHEDULE_REWRITE) {
             originRoot = GetForegroundWindow();
             originField = focus;
@@ -344,10 +365,11 @@ static void updateExample(void) {
     char ascii[AKS_OUT], out[AKS_OUT];
     GetWindowTextW(entryBox, text, COUNT(text));
     if (WideCharToMultiByte(CP_UTF8, 0, text, -1, ascii, sizeof(ascii), NULL, NULL) &&
-        rewrite(id, ascii, out) && MultiByteToWideChar(CP_UTF8, 0, out, -1, wout, COUNT(wout)))
+        rewrite(id, ascii, out) && differentWords(ascii, out) &&
+        MultiByteToWideChar(CP_UTF8, 0, out, -1, wout, COUNT(wout)))
         SetWindowTextW(example, wout);
     else
-        SetWindowTextW(example, L"Enter a short English message.");
+        SetWindowTextW(example, L"No rewrite available. AKS will leave this draft unsent.");
 }
 static HWND child(HWND h, const WCHAR *type, const WCHAR *label, DWORD style, int x, int y, int w,
                   int height, int id) {
@@ -430,13 +452,13 @@ static void menu(void) {
     HMENU h = CreatePopupMenu();
     if (!h)
         return;
-    AppendMenuW(h, MF_STRING | MF_GRAYED, 0, L"Ahjin’s Keyboard Assist  3.0");
+    AppendMenuW(h, MF_STRING | MF_GRAYED, 0, L"Ahjin’s Keyboard Assist  4.0");
     HMENU choices = CreatePopupMenu();
     for (int i = 0; i < FIRST_CUSTOM + styles.count; i++) {
         WCHAR title[64];
         modeTitle(i, title);
         AppendMenuW(choices, MF_STRING | (writing == i ? MF_CHECKED : 0), MODE_BASE + i, title);
-        if (i == 0)
+        if (i == 0 || i == PIRATE || i == TEXTING || i == DETECTIVE)
             AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
     }
     AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
@@ -503,7 +525,7 @@ static LRESULT CALLBACK handler(HWND h, UINT msg, WPARAM w, LPARAM l) {
         if (w == 2)
             commitDraft();
         if (w == 3 && draft.changed && GetTickCount64() - draft.changed > 180000)
-            discardDraft();
+            blockDraft();
         return 0;
     case WM_TRAY:
         if (l == WM_RBUTTONUP || l == WM_CONTEXTMENU)

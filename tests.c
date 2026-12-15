@@ -29,16 +29,25 @@ static UINT testSend(UINT n, INPUT *events, int size) {
         return 0;
     if (events[n - 2].ki.wVk == VK_RETURN) {
         UINT i = 0;
-        if (events[0].ki.wVk == VK_SHIFT) {
+        while (i + 1 < n && events[i].ki.wVk == VK_RIGHT) {
+            DWORD pos = 0;
+            SendMessageW(activeTestField, EM_GETSEL, (WPARAM)&pos, 0);
+            assert((int)pos < GetWindowTextLengthW(activeTestField));
+            SendMessageW(activeTestField, EM_SETSEL, pos + 1, pos + 1);
+            i += 2;
+        }
+        if (events[i].ki.wVk == VK_SHIFT) {
             UINT left = 0;
-            i = 1;
+            i++;
             while (i < n && events[i].ki.wVk == VK_LEFT) {
                 left++;
                 i += 2;
             }
             assert(events[i].ki.wVk == VK_SHIFT);
             int size = GetWindowTextLengthW(activeTestField);
-            assert(size >= (int)left);
+            DWORD caret = 0;
+            SendMessageW(activeTestField, EM_GETSEL, (WPARAM)&caret, 0);
+            assert(size >= (int)left && (int)caret == size);
             SendMessageW(activeTestField, EM_SETSEL, size - left, size);
             i++;
         }
@@ -312,6 +321,20 @@ static void modeTest(HWND second) {
         verifyField(wanted);
     }
     assert(sentCount == FIRST_CUSTOM + styles.count);
+    writingMode(FORMAL);
+    typeSample("hi how are u");
+    draftKey(MOVE_LEFT, GetTickCount64());
+    SendMessageW(field, EM_SETSEL, 11, 11);
+    typeSample("\r");
+    holding = 0;
+    draft.due = GetTickCount64();
+    commitDraft();
+    verifyField("Good day. How are you today?");
+    typeSample("I like to play games\r");
+    holding = 0;
+    draft.due = GetTickCount64();
+    commitDraft();
+    verifyField("I enjoy playing games.");
     int n = sentCount;
     writingMode(FORMAL);
     typeSample("hi\r");

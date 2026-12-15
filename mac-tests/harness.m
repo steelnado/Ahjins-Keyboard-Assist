@@ -68,6 +68,18 @@ static napi_value run(napi_env env, napi_callback_info info) {
     writingMode(style);
     for (size_t j = 0; j < len; j++) {
         UniChar c = text[j] == '\b' ? 127 : text[j];
+        if (c == 1) {
+            draftKey(MOVE_LEFT, 1000 + j);
+            for (int d = 1; d >= 0; --d) {
+                CGEventRef left = CGEventCreateKeyboardEvent(NULL, kVK_LeftArrow, d);
+                CGEventSetFlags(left, kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn);
+                UniChar u = NSLeftArrowFunctionKey;
+                CGEventKeyboardSetUnicodeString(left, 1, &u);
+                deliver(NULL, left);
+                CFRelease(left);
+            }
+            continue;
+        }
         for (int d = 1; d >= 0; d--) {
             CGEventRef e = CGEventCreateKeyboardEvent(NULL, strokes[c].code, d);
             CGEventSetFlags(e, strokes[c].shifted ? kCGEventFlagMaskShift : 0);

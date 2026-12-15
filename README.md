@@ -1,6 +1,6 @@
-# Ahjin’s Keyboard Assist 3.0
+# Ahjin’s Keyboard Assist 4.0
 
-See AKS-Quick-Start.txt for setup, mode definitions and limits. The native apps share engine.h, styles.h, draft.h and config.h. The frequency dictionary in dictionary.h comes from the original supplied EDC-Autocorrect.exe. The optional dictionary.py script extracts the data again if given that exact original file.
+See AKS-Quick-Start.txt for setup, mode definitions and limits. The native apps share engine.h, lexicon.h, styles.h, voices.h, sentence.h, syntax.h, draft.h and config.h. The frequency dictionary in dictionary.h comes from the original supplied EDC-Autocorrect.exe. The optional dictionary.py script extracts the data again if given that exact original file.
 
 From this directory with the macOS command line tools, Python 3 and Zig 0.13.0 on PATH, run
 
@@ -19,3 +19,19 @@ For Windows control tests, compile the following and run tests.exe in a scratch 
     zig cc -target x86_64-windows-gnu -O2 -municode tests.c -o tests.exe -luser32 -lshell32 -ladvapi32 -lgdi32
 
 The mac-tests directory contains native and Electron test harnesses. The icon files are included. To regenerate them, create AKS.iconset, compile icon.m with clang -fobjc-arc -framework Cocoa, run it and then use iconutil -c icns AKS.iconset and python3 icons.py.
+
+The distributable source includes the generated english.h. No dictionary
+download or language service is required to build or run AKS. Word-data.txt
+contains data attribution and licenses. The optional makelex.py generator
+takes a directory containing words.txt (dwyl words_alpha.txt), license
+(dwyl license), webster.txt (Gutenberg 29765 UTF-8) and wordnet.zip (NLTK
+WordNet 3.0). Run it from this directory using python3 makelex.py DATA_DIR.
+
+To inspect the output of all 30 shipped styles for an input line locally
+
+    clang -O2 checkstyles.c -o checkstyles
+    echo "I like to play games. Can u help me pls?" | ./checkstyles
+
+The mode menu is generated from styleNames and the custom modes file.
+Always use registers[mode].dialect for the original seven-column voice table.
+The normal autocorrect mode never uses the full-draft rewriting pipeline.

@@ -102,7 +102,7 @@ static void refresh(void) {
                                  : paused ? @"Autocorrect paused"
                                           : @"Ahjin’s Keyboard Assist");
     if (ready && !paused && writing)
-        statusItem.button.title = draft.pending ? @"AKS · 1s" : @"AKS ✦";
+        statusItem.button.title = draft.blocked ? @"AKS · Esc" : draft.pending ? @"AKS · 1s" : @"AKS ✦";
     if (writingItem)
         writingItem.title = [NSString stringWithFormat:@"Writing Mode · %s", styleName(writing)];
     permissionItem.hidden = ready;
@@ -260,7 +260,7 @@ static void queueKey(CGEventTapProxy proxy, CGEventRef event) {
 // Letters use the active layout. The app never selects an entire document.
 typedef void (*DispatchKey)(pid_t, CGEventRef);
 static BOOL sendComposition(pid_t pid, const Rewrite *r, DispatchKey send) {
-    size_t n = strlen(r->text), size = 2 * (r->erase + n + 1);
+    size_t n = strlen(r->text), size = 2 * (r->advance + r->erase + n + 1);
     CGEventRef *events = calloc(size, sizeof(CGEventRef));
     if (!events)
         return NO;
@@ -268,20 +268,27 @@ static BOOL sendComposition(pid_t pid, const Rewrite *r, DispatchKey send) {
     for (size_t i = 0; i < size; i++) {
         size_t j = i / 2;
         BOOL down = !(i & 1);
-        if (j < r->erase || j == r->erase + n) {
-            BOOL left = j < r->erase;
-            CGEventRef ev = CGEventCreateKeyboardEvent(NULL, left ? kVK_LeftArrow : kVK_Return, down);
+        if (j < r->advance + r->erase || j == r->advance + r->erase + n) {
+            BOOL right = j < r->advance;
+            j -= right ? 0 : r->advance;
+            BOOL left = !right && j < r->erase;
+            CGEventRef ev = CGEventCreateKeyboardEvent(NULL,
+                                                       right  ? kVK_RightArrow
+                                                       : left ? kVK_LeftArrow
+                                                              : kVK_Return,
+                                                       down);
             if (ev) {
-                CGEventSetFlags(ev, left ? (kCGEventFlagMaskShift | kCGEventFlagMaskNumericPad |
-                                            kCGEventFlagMaskSecondaryFn)
-                                         : 0);
+                CGEventSetFlags(ev, right  ? (kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn)
+                                    : left ? (kCGEventFlagMaskShift | kCGEventFlagMaskNumericPad |
+                                              kCGEventFlagMaskSecondaryFn)
+                                           : 0);
                 CGEventSetIntegerValueField(ev, kCGEventSourceUserData, marker);
-                UniChar u = left ? NSLeftArrowFunctionKey : '\r';
+                UniChar u = right ? NSRightArrowFunctionKey : left ? NSLeftArrowFunctionKey : '\r';
                 CGEventKeyboardSetUnicodeString(ev, 1, &u);
             }
             events[i] = ev;
         } else
-            events[i] = keyEvent((unsigned char)r->text[j - r->erase], down);
+            events[i] = keyEvent((unsigned char)r->text[j - r->advance - r->erase], down);
         if (!events[i]) {
             ok = NO;
             break;
@@ -346,7 +353,6 @@ static void waitForRewrite(pid_t pid) {
                                NSBeep();
                        } else if (same)
                            NSBeep();
-                       discardDraft();
                        refresh();
                      });
     });
@@ -369,8 +375,18 @@ static BOOL handleKey(CGEventTapProxy proxy, CGEventRef event, Emit emit) {
         return NO;
     if (paused || !engine)
         return YES;
-    if ((mods & ~kCGEventFlagMaskShift) || (mods && (key == kVK_Tab || key == kVK_Delete))) {
+    if (writing && frontPID() != draftPID) {
         discardDraft();
+        draftPID = frontPID();
+    }
+    if ((mods & ~kCGEventFlagMaskShift) || (mods && (key == kVK_Tab || key == kVK_Delete))) {
+        if (writing &&
+            (draft.len || draft.blocked || ((mods & kCGEventFlagMaskCommand) && key == kVK_ANSI_V)) &&
+            canEdit(draftPID)) {
+            blockDraft();
+            updateIndicator();
+        } else
+            discardDraft();
         return YES;
     }
     CGEventTimestamp now = CGEventGetTimestamp(event);
@@ -384,7 +400,8 @@ static BOOL handleKey(CGEventTapProxy proxy, CGEventRef event, Emit emit) {
     int c = translateKey(event, key);
     if (writing) {
         if (c == '\r' && mods) {
-            discardDraft();
+            if (draft.len)
+                blockDraft();
             return YES;
         }
         pid_t front = frontPID();
@@ -392,17 +409,28 @@ static BOOL handleKey(CGEventTapProxy proxy, CGEventRef event, Emit emit) {
             discardDraft();
             draftPID = front;
         }
+        if (!mods && key == kVK_LeftArrow)
+            c = MOVE_LEFT;
+        if (!mods && key == kVK_RightArrow)
+            c = MOVE_RIGHT;
+        if (!mods && key == kVK_ForwardDelete)
+            c = DELETE_FORWARD;
         if (c < 0 && key != kVK_Escape) {
-            discardDraft();
+            if (draft.len)
+                blockDraft();
             return YES;
         }
         if (!draft.len && !draft.blocked && !canEdit(front))
             return YES;
-        BOOL pending = draft.pending;
+        BOOL pending = draft.pending, blocked = draft.blocked;
         int result = draftKey(key == kVK_Escape ? 27 : c, msClock());
+        if (result == UNSAFE_DRAFT) {
+            NSBeep();
+            updateIndicator();
+        }
         if (result == SCHEDULE_REWRITE)
             waitForRewrite(front);
-        else if (pending && !draft.pending)
+        else if ((pending && !draft.pending) || blocked != draft.blocked)
             updateIndicator();
         if (result != PASS_KEY && c == '\r')
             heldReturn = YES;
@@ -564,9 +592,9 @@ static void alert(NSString *title, NSString *detail) {
                                       block:^(NSTimer *timer) {
                                         (void)timer;
                                         if (draft.changed && msClock() > draft.changed + 180000)
-                                            discardDraft();
+                                            blockDraft();
                                       }];
-    [self add:@"Ahjin’s Keyboard Assist 3.0" action:NULL].enabled = NO;
+    [self add:@"Ahjin’s Keyboard Assist 4.0" action:NULL].enabled = NO;
     compatibility = [NSUserDefaults.standardUserDefaults boolForKey:@"UseSessionQueue"];
     permissionItem = [self add:@"Enable Accessibility…" action:@selector(grant:)];
     pauseItem = [self add:@"Pause Autocorrect" action:@selector(togglePause:)];
@@ -640,7 +668,7 @@ static void alert(NSString *title, NSString *detail) {
         item.target = self;
         item.tag = i;
         item.state = writing == i ? NSControlStateValueOn : NSControlStateValueOff;
-        if (!i)
+        if (!i || i == PIRATE || i == TEXTING || i == DETECTIVE)
             [writingMenu addItem:NSMenuItem.separatorItem];
     }
     [writingMenu addItem:NSMenuItem.separatorItem];
@@ -677,19 +705,29 @@ static void alert(NSString *title, NSString *detail) {
     for (int i = 1; i < FIRST_CUSTOM + styles.count; i++)
         [popup addItemWithTitle:[NSString stringWithUTF8String:styleName(i)]];
     [popup selectItemAtIndex:(writing ? writing : FORMAL) - 1];
-    NSTextField *result = [NSTextField wrappingLabelWithString:@""];
-    result.frame = NSMakeRect(0, 0, 406, 86);
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 406, 86)];
+    scroll.hasVerticalScroller = YES;
+    scroll.drawsBackground = NO;
+    NSTextView *result = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 380, 86)];
+    result.editable = NO;
+    result.drawsBackground = NO;
+    result.verticallyResizable = YES;
     result.selectable = YES;
+    result.textColor = NSColor.labelColor;
+    scroll.documentView = result;
     result.font = [NSFont systemFontOfSize:15 weight:NSFontWeightMedium];
     [panel addSubview:field];
     [panel addSubview:popup];
-    [panel addSubview:result];
+    [panel addSubview:scroll];
     void (^render)(void) = ^{
       char out[AKS_OUT];
-      result.stringValue =
-          rewrite((int)popup.indexOfSelectedItem + 1, field.stringValue.UTF8String, out)
+      NSString *formatted =
+          rewrite((int)popup.indexOfSelectedItem + 1, field.stringValue.UTF8String, out) &&
+                  differentWords(field.stringValue.UTF8String, out)
               ? [NSString stringWithUTF8String:out]
-              : @"Enter a short English message.";
+              : @"No rewrite available. AKS will leave this draft unsent.";
+      if (![formatted isEqualToString:result.string])
+          result.string = formatted;
     };
     render();
     NSTimer *timer = [NSTimer timerWithTimeInterval:0.15
