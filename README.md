@@ -22,13 +22,15 @@ In **Normal** mode, AKA restores missing letters as you type. With the default E
 
 | Platform | Download | Installation |
 | --- | --- | --- |
-| Android 9+ · ARM64 | [APK · 237 MB](https://github.com/steelnado/Ahjins-Keyboard-Assist/releases/download/v6.0.0/AKA-6.0-Android.apk) | Allow about 750 MB of free space. Install the APK, open AKA Keyboard, then tap **Enable AKA** and **Choose AKA**. |
-| macOS 13+ · Apple silicon and Intel | [Mac ZIP · 222 MB](https://github.com/steelnado/Ahjins-Keyboard-Assist/releases/download/v6.0.0/AKA-6.0-Mac.zip) | Move `AKA.app` to Applications. Allow the app in **System Settings → Privacy & Security → Accessibility**. |
+| Android 9+ · ARM64 | [APK · 237 MB](https://github.com/steelnado/Ahjins-Keyboard-Assist/releases/download/v6.0.0/AKA-6.0-Android-public.apk) | Allow about 750 MB of free space. Install the APK, open AKA Keyboard, then tap **Enable AKA** and **Choose AKA**. |
+| macOS 13+ · Apple silicon and Intel | [Mac ZIP · 222 MB](https://github.com/steelnado/Ahjins-Keyboard-Assist/releases/download/v6.0.0/AKA-6.0-Mac-public.zip) | Move `AKA.app` to Applications. Allow the app in **System Settings → Privacy & Security → Accessibility**. |
 | Windows · x64 | [Windows ZIP · 224 MB](https://github.com/steelnado/Ahjins-Keyboard-Assist/releases/download/v6.0.0/AKA-6.0-Windows.zip) | Extract the whole ZIP to a writable folder. Run `AKA.exe` alongside `AKA.gguf` and the DLLs. |
+
+The Mac and Android files marked `-public` remove local build paths. They use the same 6.0 app version as the originals. The setup guide uses the original filenames.
 
 Quit older desktop copies before upgrading. The Mac app is locally signed without notarization. The Windows executable is unsigned. The Android APK is locally signed and distributed outside Google Play.
 
-[Setup and migration guide](AKA-Quick-Start.txt) · [SHA-256 checksums](releases/v6.0.0/SHA256.txt) · [All releases](https://github.com/steelnado/Ahjins-Keyboard-Assist/releases)
+[Setup and migration guide](AKA-Quick-Start.txt) · [Public rebuild checksums](releases/v6.0.0/PUBLIC-SHA256.txt) · [Original checksums](releases/v6.0.0/SHA256.txt) · [All releases](https://github.com/steelnado/Ahjins-Keyboard-Assist/releases)
 
 ## Quick start
 
@@ -81,7 +83,7 @@ The apps process drafts on your device. No API key or network connection is requ
 ## Trust and verification
 
 - [Inspect how a message is processed](docs/SOURCE.md#how-a-message-is-rewritten) and [run the local tests](docs/SOURCE.md#tests).
-- [Check the signed release catalog](SECURITY.md#verify-a-download). It covers the original downloads across all ten archived releases. The signature was added retrospectively.
+- [Check the signed release catalog](SECURITY.md#verify-a-download). It covers the archived downloads and the two public rebuilds. The catalog was signed after the original releases.
 - [Report a security problem privately](SECURITY.md#report-a-security-problem). Keep personal messages, keys and passwords out of public issues.
 
 ## Feedback and notices

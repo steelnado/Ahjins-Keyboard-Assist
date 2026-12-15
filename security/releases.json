@@ -84,12 +84,15 @@
   },
   "v6.0.0": {
     "assets": {
+      "AKA-6.0-Android-public.apk": "4594d5d10a287c1430a49fee30bb2bb4c3fa69ab89b19f047826a65f3deaf327",
       "AKA-6.0-Android.apk": "712215ad29ca6201982c84ecd312e281577d462918393bb682aca6348b57d23d",
+      "AKA-6.0-Mac-public.zip": "ad28b5e469378cee156a07799bbe46939d2fb9279b5a46c318193e798d92175a",
       "AKA-6.0-Mac.zip": "e2293caf4de5cb3c60182272599dd8aa26b6d6a787840470d695e27e7bf4278f",
       "AKA-6.0-Source.zip": "1e75def2de4904e005eebb51b90704cf50a6ba4dcf53a8a6fa2fbf9bf42d2aae",
       "AKA-6.0-Windows.zip": "f846dcd12161bdc58debd117841601f0baf730d6a28cc4360b7779c6e72f0d35",
       "AKA-Logo.png": "c20e18549f9c43eef0a05d33170052f2e0c3896ba98b02a3347a273c90ffa60e",
       "AKA-Quick-Start.txt": "684a4493d55d73d3f55d54adcbc0ebb5eedc8d2c8683bc2d7c725e97bcaa1bc1",
+      "PUBLIC-SHA256.txt": "75025eac910bd059712d72d15ea5bf317f773327aef366c9a6f116ee024da055",
       "SHA256.txt": "16430884ddcaa55ea63f0aef847c962538653ecc666c31be5cd2148b26e712c0"
     },
     "commit": "efc5beb72d88439dd14383d001b6cfb06436fe0d"

@@ -15,7 +15,7 @@ From a trusted copy of this repository, use Python 3.8 or later and OpenSSH with
 **Mac or Linux**
 
 ```sh
-python3 security/verify.py v6.0.0 ~/Downloads/AKA-6.0-Mac.zip
+python3 security/verify.py v6.0.0 ~/Downloads/AKA-6.0-Mac-public.zip
 ```
 
 **Windows PowerShell**
@@ -24,7 +24,7 @@ python3 security/verify.py v6.0.0 ~/Downloads/AKA-6.0-Mac.zip
 py -3 security/verify.py v6.0.0 "$HOME\Downloads\AKA-6.0-Windows.zip"
 ```
 
-For Android, check the APK on a computer before copying it to the phone. Substitute `AKA-6.0-Android.apk` in the appropriate command. Stop if the command fails, reports a different key or cannot find an exact match.
+For Android, check the APK on a computer before copying it to the phone. Substitute `AKA-6.0-Android-public.apk` in the appropriate command. Stop if the command fails, reports a different key or cannot find an exact match.
 
 ### Independent check
 
@@ -43,6 +43,8 @@ ssh-keygen -Y verify -f aka_signers -I aka-release -n aka-releases-v1 -s securit
 Check the fingerprint in the success message. Compare the [hash of your local file](docs/SOURCE.md#release-archive) with the entry for the exact tag and filename in [releases.json](security/releases.json). The `commit` field identifies the archived source snapshot. GitHub-generated source downloads are outside this catalog.
 
 ### What the signature covers
+
+The 6.0 Mac and Android downloads marked `-public` are rebuilds with local development paths removed. The earlier Mac 5.0, 5.1 and 6.0 builds and Android 1.0 and 6.0 builds include a developer build path in runtime diagnostics. This is a path from compilation on the development machine. The archived files remain available with their original checksums.
 
 The original catalog was signed after the archive was reconstructed. It records which files the project recognizes today. It cannot establish the authorship of an older executable, prove a binary was built from the tagged source, or guarantee that software is safe. The [changelog](CHANGELOG.md) documents gaps in the source history.
 

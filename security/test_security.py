@@ -18,11 +18,16 @@ class CatalogTests(unittest.TestCase):
 
     def test_catalog_and_checksum_files(self):
         for tag, entry in verify.catalog().items():
-            record = verify.HERE.parent / "releases" / tag / "SHA256.txt"
-            verify.verify({tag: entry}, tag, record)
-            for line in record.read_text().splitlines():
-                expected, name = line.split("  ", 1)
-                self.assertEqual(entry["assets"][name], expected)
+            directory = verify.HERE.parent / "releases" / tag
+            expected_files = set()
+            for record in directory.glob("*SHA256.txt"):
+                verify.verify({tag: entry}, tag, record)
+                expected_files.add(record.name)
+                for line in record.read_text().splitlines():
+                    expected, name = line.split("  ", 1)
+                    self.assertEqual(entry["assets"][name], expected)
+                    expected_files.add(name)
+            self.assertEqual(expected_files, set(entry["assets"]))
 
     def test_modified_catalog_and_signature(self):
         for changed in ("releases.json", "releases.json.sig"):

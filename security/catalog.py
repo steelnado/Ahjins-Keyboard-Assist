@@ -12,12 +12,14 @@ def build(archives):
     result = {}
     for record in sorted((ROOT / "releases").glob("*/SHA256.txt")):
         tag = record.parent.name
-        assets = {record.name: digest(record)}
-        for line in record.read_text(encoding="utf-8").splitlines():
-            expected, name = line.split("  ", 1)
-            if name in assets or Path(name).name != name or not name:
-                raise ValueError("Invalid or duplicate filename in " + tag)
-            assets[name] = expected
+        assets = {}
+        for checksums in sorted(record.parent.glob("*SHA256.txt")):
+            assets[checksums.name] = digest(checksums)
+            for line in checksums.read_text(encoding="utf-8").splitlines():
+                expected, name = line.split("  ", 1)
+                if name in assets or Path(name).name != name or not name:
+                    raise ValueError("Invalid or duplicate filename in " + tag)
+                assets[name] = expected
         folder = archives / tag
         if set(assets) != {p.name for p in folder.iterdir()}:
             raise ValueError("Unexpected or missing download in " + tag)

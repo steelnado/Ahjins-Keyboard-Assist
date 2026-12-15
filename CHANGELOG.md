@@ -8,6 +8,7 @@ This archive follows the project from EDC Autocorrect through AKS to AKA. The Gi
 
 **Android, Windows, macOS** · `v6.0.0`
 
+- Rebuilt the Mac and Android packages for public distribution with local development paths removed. [Additional checksums](releases/v6.0.0/PUBLIC-SHA256.txt) cover the two new downloads.
 - Unified the three apps under the **AKA** name and keyboard logo.
 - Added [saved sentences](docs/MODES.md#saved-sentences) so the same input can have different preferred replies in each style.
 - Added examples to guide retries. AKA checks each sentence and waits for the entire tracked message before submitting it. If a sentence still fails, the draft stays unsent.

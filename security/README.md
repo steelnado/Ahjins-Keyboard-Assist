@@ -17,7 +17,7 @@ Hooks are local and can be bypassed. They cannot detect every secret. Inspect th
 
 ## Maintain the release catalog
 
-1. Keep the original release files grouped in one directory per tag outside the checkout. Include each release’s `SHA256.txt`. Check the contents of archives for personal files, credentials and absolute build paths.
+1. Keep the original release files grouped in one directory per tag outside the checkout. Include all checksum lists, including the supplemental list for the 6.0 public builds. Check the contents of archives for personal files, credentials and absolute build paths.
 2. Compare the file hashes with the independently reviewed build outputs and the GitHub release digests. Check the tag commits. Preserve historical release files.
 3. Generate a candidate with `python3 security/catalog.py /path/to/archive > candidate.json`. Review the diff against `security/releases.json`. Investigate unexpected changes.
 4. Sign the reviewed candidate from a trusted machine with the dedicated release key. Keep the private key outside the checkout. Store an encrypted backup separately from the machine and keep the Android signing key separate.

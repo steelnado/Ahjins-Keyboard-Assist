@@ -1,4 +1,4 @@
 # Preserve the signed byte streams when checking out on Windows.
 security/releases.json -text
 security/releases.json.sig -text
-releases/*/SHA256.txt -text
+releases/*/*SHA256.txt -text
