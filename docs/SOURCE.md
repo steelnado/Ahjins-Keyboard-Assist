@@ -4,7 +4,7 @@
 
 ## Get the code
 
-For ongoing work, clone the private repository with an account that has access.
+For ongoing work, clone the repository.
 
 ```sh
 git clone https://github.com/steelnado/Ahjins-Keyboard-Assist.git
@@ -77,7 +77,7 @@ The first three suites use deterministic inputs. Run the model and platform chec
 
 ## Release archive
 
-The [changelog](../CHANGELOG.md) links each archived release to its downloads and SHA-256 list. Where source survives, it also links the tagged tree and packaged source. GitHub’s automatic source ZIP contains a snapshot of the Git tree and can differ from the uploaded source package.
+For authenticated checksums, [verify your download](../SECURITY.md#verify-a-download) against the signed catalog. The [changelog](../CHANGELOG.md) links each archived release to its downloads and SHA-256 list. Where source survives, it also links the tagged tree and packaged source. GitHub’s automatic source ZIP contains a snapshot of the Git tree and can differ from the uploaded source package.
 
 To verify a downloaded file, compare the digest with the matching filename in the [6.0 checksum list](../releases/v6.0.0/SHA256.txt). Run the command from the download folder.
 

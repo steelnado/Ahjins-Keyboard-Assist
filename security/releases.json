@@ -1,0 +1,97 @@
+{
+  "android-v1.0.0": {
+    "assets": {
+      "AKS-Android-1.0.apk": "a12409f9cf23b2d753c5bae926769f6fd6f9517a4675389e5295c5e1d25cb8d3",
+      "AKS-Android-Source.zip": "c0097abeeefbdf80c2988789ce48c844d912e661e3c0d9ec46ae4a32e1ff3414",
+      "SHA256.txt": "768cf3823e8a2c76b6ee36a8f3195dbfc69e5d0c215199f7c42e0a02112ac9cb",
+      "Setup.txt": "f43b95ae966262ea542bfe6ba4020a42287654f3229684276966cbbd5ff12835"
+    },
+    "commit": "37a8076e6328255c3cf98450d5cc86b8a1e08327"
+  },
+  "edc-original": {
+    "assets": {
+      "EDC-Autocorrect.exe": "1e4bf485a439211980be253c30a034924041ba04d439c1380f29124aba68deee",
+      "SHA256.txt": "8e5dc6261beff8f48da4f6a33832218e422bca9c0aa6188117e01f019055e2fd"
+    },
+    "commit": "9cdeff25165c851be6d40c43776f2f4caed0e7f0"
+  },
+  "v2.0.0": {
+    "assets": {
+      "EDC-Autocorrect-Mac.zip": "02ffa1f6062c024301ef448cd7636ffd9095471b2633e9ede5105fb1b7e64ce6",
+      "EDC-Autocorrect-Source.zip": "fc9c22134abc096a069d782dc3e51d13218e91b7955d93e7a357b5a7e5ad386a",
+      "EDC-Autocorrect.exe": "916aeeba74dd191561be791aa9bdc2e9c3767fc4f3cf8521ac14e5494d74ead1",
+      "SHA256.txt": "066d585b2e1b4280e65d9dad741790115f1d9c47c94e16bb5ba531dc86f07980"
+    },
+    "commit": "af70fac7ff444e64c7cd53ee76d087814cd893cc"
+  },
+  "v2.1.0": {
+    "assets": {
+      "EDC-Autocorrect-Mac.zip": "57a5d148ae88b571d60d8e612c79ab621dbbb9ccc9c87feb43801c7e4982a6b5",
+      "EDC-Autocorrect-Source.zip": "3ca0845cd5eeb4ac395d14ac611bc0e7d8e077fd34f3e3408d4339eebe90b332",
+      "EDC-Autocorrect.exe": "efc11a17163122dda513d6a6eb50a3bd0f7cdbff831948df750e8ab0333c8838",
+      "SHA256.txt": "49e1af9a9eba5e55ba6292fd86b4d998812705aaccf1cd7ab67cdf434c8df419"
+    },
+    "commit": "6afee260f29647dc23cb5b2383465ad3cf864729"
+  },
+  "v3.0.0": {
+    "assets": {
+      "AKS-Mac.zip": "629a4ffa71bf6935d47f6d90bbdf3fd7abdcaa4b61057880cbe479c889f8d69b",
+      "AKS-Quick-Start.txt": "72e1a8826f19d5749ea1f338d32021467d6285ec08b7d5fc8be1988a67d34dd8",
+      "AKS-Source.zip": "7a3c2b5f18f6acc9adee59c3b599797d891d1e7c1c7ae8d732deacec47a8c71d",
+      "AKS.exe": "c45ecac478b4a6ac819ebe901db2e07375c554973b3682677462877e97f4f1c6",
+      "SHA256.txt": "eb52dc1dc3178c0efd7562fc0193c4feecc281f8447a35b2f571ac9196c921b7"
+    },
+    "commit": "423fd5d46f6e3b2fbc97ed2b00257442b3599a70"
+  },
+  "v4.0.0": {
+    "assets": {
+      "AKS-Mac.zip": "51636f4a2a519fd9005bd681500dbf76b70a1f4d1b86c33751c2eb8151fbefdb",
+      "AKS-Quick-Start.txt": "be7581445124f6cdd0bbce330e3135240274a91826886257692953bed70c9707",
+      "AKS-Source.zip": "7380960f1bbe606337f5e7f1e5c63ff4c7cdf2f471f43f0a56f924ea15bea62d",
+      "AKS.exe": "1125dabb1172dc71e027af6f3e8d3aee77e238f663a46d134eb683e94ff168a5",
+      "SHA256.txt": "543fc58c7ad9c2c5b8b02f3c52131619f1d065d74ec90366847d5641411c6fad",
+      "Word-data.txt": "4b983e6868fe51c78e6683395a2d0421bbd2af6216ce3ec76d162432bbaf4d79"
+    },
+    "commit": "6964bbb1f25ac968cf1d66bf96b85f3a8d114155"
+  },
+  "v4.0.1": {
+    "assets": {
+      "AKS-4.0.1-Source.zip": "0e9a39c587352ed8395917ef44e85f7688f54246d5cf2cd565de174c39809190",
+      "AKS-Mac-4.0.1.zip": "e72e4d2484f225c0ffdc5d7beac29e6eebbae3897d46629cce0231f06e3895d1",
+      "SHA256.txt": "de9df1a9ec63fd82e7164155cce2634c30b5f2c18c1da3ee11a79293f82fcc50"
+    },
+    "commit": "1ebc217ced5dcebacbfc7f5d7e7ba4ce8061a29e"
+  },
+  "v5.0.0": {
+    "assets": {
+      "AKS-5-Mac.zip": "43502f66ebf01d09f8ad0dca69c76391067db6e3d955770fe04075265bafeba2",
+      "AKS-5-Source.zip": "946a932fdb27c293294d6feb7b74966e0e1c09a570d7efe30d3e712022decb32",
+      "AKS-5-Windows.zip": "b594dc338314511a3a6dc42dbcc379b10707d9a34df98fe43999948839786e0c",
+      "AKS-Quick-Start.txt": "4f3d1cd66370457626bf99ddb4ba63f4d49d32d4448c1d5f6b462807226db1ca",
+      "SHA256.txt": "e1db3d768262ccc4f41773cc3452e440ea64ce7efbe588183a69bb530b9ed9b0"
+    },
+    "commit": "3273ee104dc863a3d4e43cbd8e1a2d6dfcfdfabf"
+  },
+  "v5.1.0": {
+    "assets": {
+      "AKS-5.1-Mac.zip": "7c7ad5b578aacf07666e276c4b46360eed304597ed5a2a56633796f7a96ba86c",
+      "AKS-5.1-Source.zip": "50e332f728658a512a4456cfb91e0c295358b1afc74234215793928fc22fa8f1",
+      "AKS-5.1-Windows.zip": "3bd5a282a9d7307364aa843e147a69ff291f6ce25359359c74bd8e1ee0d82e9b",
+      "AKS-Quick-Start.txt": "dc589ce1b9aa59b94d9da2addd22979ccf02660b808747181d7c66cbfc015aa9",
+      "SHA256.txt": "983f25e09c547e14350f9267ac04728098b3faf0f6c77950e66be18f2e61e9d3"
+    },
+    "commit": "ea669c9d643301abbb72e0956f0551a8a7af89df"
+  },
+  "v6.0.0": {
+    "assets": {
+      "AKA-6.0-Android.apk": "712215ad29ca6201982c84ecd312e281577d462918393bb682aca6348b57d23d",
+      "AKA-6.0-Mac.zip": "e2293caf4de5cb3c60182272599dd8aa26b6d6a787840470d695e27e7bf4278f",
+      "AKA-6.0-Source.zip": "1e75def2de4904e005eebb51b90704cf50a6ba4dcf53a8a6fa2fbf9bf42d2aae",
+      "AKA-6.0-Windows.zip": "f846dcd12161bdc58debd117841601f0baf730d6a28cc4360b7779c6e72f0d35",
+      "AKA-Logo.png": "c20e18549f9c43eef0a05d33170052f2e0c3896ba98b02a3347a273c90ffa60e",
+      "AKA-Quick-Start.txt": "684a4493d55d73d3f55d54adcbc0ebb5eedc8d2c8683bc2d7c725e97bcaa1bc1",
+      "SHA256.txt": "16430884ddcaa55ea63f0aef847c962538653ecc666c31be5cd2148b26e712c0"
+    },
+    "commit": "efc5beb72d88439dd14383d001b6cfb06436fe0d"
+  }
+}

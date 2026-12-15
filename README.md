@@ -2,7 +2,7 @@
 <h1 align="center">AKA · Ahjin’s Keyboard Assist</h1>
 <p align="center">Offline autocorrect and message rewriting for Android, macOS and Windows</p>
 
-[Downloads](#downloads) · [Quick start](#quick-start) · [Writing modes](docs/MODES.md) · [Changelog](CHANGELOG.md) · [Source code](#source-code) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy)
+[Downloads](#downloads) · [Quick start](#quick-start) · [Writing modes](docs/MODES.md) · [Changelog](CHANGELOG.md) · [Source code](#source-code) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy) · [Security](SECURITY.md)
 
 In **Normal** mode, AKA restores missing letters as you type. With the default E, D and C settings, `ik` becomes `idk`, `ix` becomes `idc` and `idk` stays short. Choose a **writing mode** to rewrite a whole message in one of 28 styles or a voice you create.
 
@@ -18,7 +18,7 @@ In **Normal** mode, AKA restores missing letters as you type. With the default E
 
 ## Downloads
 
-**[AKA 6.0](https://github.com/steelnado/Ahjins-Keyboard-Assist/releases/tag/v6.0.0)** includes the local model in each app download. Sign in to GitHub with access to this private repository to download the files.
+**[AKA 6.0](https://github.com/steelnado/Ahjins-Keyboard-Assist/releases/tag/v6.0.0)** includes the local model in each app download. Download directly from this project and [verify the file before opening it](SECURITY.md#verify-a-download).
 
 | Platform | Download | Installation |
 | --- | --- | --- |
@@ -78,8 +78,14 @@ Quit older desktop copies before upgrading. The Mac app is locally signed withou
 
 The apps process drafts on your device. No API key or network connection is required to write. The Android keyboard requests no Internet permission. Saved sentences are stored locally in plain text. Avoid saving sensitive details, and pause or switch keyboards for passwords and private fields.
 
+## Trust and verification
+
+- [Inspect how a message is processed](docs/SOURCE.md#how-a-message-is-rewritten) and [run the local tests](docs/SOURCE.md#tests).
+- [Check the signed release catalog](SECURITY.md#verify-a-download). It covers the original downloads across all ten archived releases. The signature was added retrospectively.
+- [Report a security problem privately](SECURITY.md#report-a-security-problem). Keep personal messages, keys and passwords out of public issues.
+
 ## Feedback and notices
 
 [Report a problem or request a feature](https://github.com/steelnado/Ahjins-Keyboard-Assist/issues/new). Include your platform, AKA version, app, writing mode and a made-up example that reproduces the issue. Mention whether it also happens in Preview. Leave out private chats, credentials and signing keys.
 
-[Model terms](LFM-License.txt) · [llama.cpp license](llama-license.txt) · [Word-data notices](Word-data.txt)
+[AKA rights notice](NOTICE.md) · [Model terms](LFM-License.txt) · [llama.cpp license](llama-license.txt) · [Word-data notices](Word-data.txt)

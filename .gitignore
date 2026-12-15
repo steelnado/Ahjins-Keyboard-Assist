@@ -36,3 +36,13 @@ zig-cache/
 zig-local/
 zigarm/
 *.iconset/
+
+# More local signing and credential files
+*.pfx
+*.mobileprovision
+key.properties
+aka-ed25519
+id_ed25519
+id_rsa
+.netrc
+.npmrc

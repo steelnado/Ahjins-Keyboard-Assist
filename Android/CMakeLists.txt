@@ -6,6 +6,9 @@ foreach(opt BUILD_SHARED_LIBS GGML_NATIVE GGML_BLAS GGML_METAL GGML_OPENMP GGML_
   set(${opt} OFF CACHE BOOL "" FORCE)
 endforeach()
 set(GGML_CPU_ARM_ARCH armv8-a CACHE STRING "" FORCE)
+# Keep local checkout and dependency directories out of runtime diagnostics.
+add_compile_options("-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=Android"
+                    "-ffile-prefix-map=${LLAMA_SOURCE}=llama.cpp")
 add_subdirectory("${LLAMA_SOURCE}" runtime EXCLUDE_FROM_ALL)
 add_library(aks SHARED bridge.c core/infer.c)
 target_link_libraries(aks PRIVATE llama log android)

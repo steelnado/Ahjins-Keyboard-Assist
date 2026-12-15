@@ -1,10 +1,14 @@
 #!/bin/sh
 set -eu
 cd ../ai
+# Avoid embedding the local checkout path in runtime diagnostics.
+map_path="\"-ffile-prefix-map=$PWD=.\""
 for arch in x86_64 arm64; do
   metal=OFF
   if [ "$arch" = arm64 ]; then metal=ON; fi
   cmake -G Ninja -S src -B "release-$arch" \
+    "-DCMAKE_C_FLAGS=${CFLAGS:-} $map_path" "-DCMAKE_CXX_FLAGS=${CXXFLAGS:-} $map_path" \
+    "-DCMAKE_OBJC_FLAGS=${OBJCFLAGS:-} $map_path" "-DCMAKE_OBJCXX_FLAGS=${OBJCXXFLAGS:-} $map_path" \
     -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
     -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_BLAS=OFF \
     -DGGML_METAL="$metal" -DGGML_METAL_EMBED_LIBRARY="$metal" \
