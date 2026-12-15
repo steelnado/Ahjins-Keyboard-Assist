@@ -1,10 +1,10 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.ahjin.aks" android:versionCode="1" android:versionName="1.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.ahjin.aks" android:versionCode="2" android:versionName="6.0">
  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
- <application android:label="AKS Keyboard" android:theme="@style/AppTheme" android:icon="@drawable/icon" android:allowBackup="false" android:extractNativeLibs="true" android:usesCleartextTraffic="false">
+ <application android:label="AKA Keyboard" android:theme="@style/AppTheme" android:icon="@drawable/aka_mark" android:allowBackup="false" android:extractNativeLibs="true" android:usesCleartextTraffic="false">
   <activity android:name=".Home" android:exported="true" android:windowSoftInputMode="adjustResize">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
-  <service android:name=".Keyboard" android:label="Ahjin’s Keyboard Assist" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
+  <service android:name=".Keyboard" android:label="AKA · Ahjin’s Keyboard Assist" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
    <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
    <meta-data android:name="android.view.im" android:resource="@xml/keyboard"/>
   </service>

@@ -1,5 +1,6 @@
 #pragma once
 #include "styles.h"
+#include "examples.h"
 #ifdef AKS_FIXTURE
 #include "fixture.h"
 #else

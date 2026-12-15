@@ -17,9 +17,7 @@ static pthread_t aiThread;
 #define LOCK() pthread_mutex_lock(&aiLock)
 #define UNLOCK() pthread_mutex_unlock(&aiLock)
 #define sleepMs(ms) usleep((ms) * 1000)
-static uint64_t clockMs(void) {
-    return clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000;
-}
+static uint64_t clockMs(void) { return clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000; }
 #endif
 // Single-slot mailbox. IDs prevent obsolete inference from committing after
 // edits, a cancellation, a mode change or a switch of the focused field.
@@ -27,7 +25,7 @@ enum { AI_NONE, AI_WAIT, AI_READY, AI_REFUSED, AI_ERROR };
 static struct {
     Message request;
     char output[AKS_MAX + 1];
-    int state, load;
+    int state, load, failed;
     uint64_t updated;
 } box;
 static char modelFile[16384];
@@ -35,9 +33,7 @@ static atomic_uint revision;
 static atomic_int stopping;
 static unsigned runningId;
 static int started;
-static int canceled(void) {
-    return stopping || revision != runningId;
-}
+static int canceled(void) { return stopping || revision != runningId; }
 static void invalidateAI(void) {
     if (!started)
         return;
@@ -136,6 +132,7 @@ static void *workAI(void *arg)
         int ok = ready && aiRewrite(&m, output, canceled);
         LOCK();
         if (!canceled()) {
+            box.failed = ready && !ok ? heldSentence : 0;
             box.state = ok ? AI_READY : ready ? AI_REFUSED : AI_ERROR;
             if (ok)
                 strcpy(box.output, output);
@@ -185,9 +182,18 @@ static const char *previewAI(int mode, const char *text, char *out) {
     case AI_READY:
         return out;
     case AI_ERROR:
-        return "AI unavailable. Check that AKS.gguf is installed with AKS.";
-    case AI_REFUSED:
-        return "No reliable rewrite. Change the wording or try another mode.";
+        return "AI unavailable. Check that AKA.gguf is installed with AKA.";
+    case AI_REFUSED: {
+        LOCK();
+        int failed = box.failed;
+        UNLOCK();
+        if (!failed)
+            return "Use a shorter, single-line draft without commands.";
+        snprintf(out, AKS_OUT,
+                 "No reliable rewrite for sentence %d. Try another mode or save a replacement.",
+                 failed);
+        return out;
+    }
     default:
         return "Rewriting locally...";
     }

@@ -2,17 +2,17 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>local.ahjin.aks</string>
-<key>CFBundleExecutable</key><string>AKS</string>
-<key>CFBundleName</key><string>Ahjin’s Keyboard Assist</string>
-<key>CFBundleDisplayName</key><string>Ahjin’s Keyboard Assist</string>
+<key>CFBundleExecutable</key><string>AKA</string>
+<key>CFBundleName</key><string>AKA · Ahjin’s Keyboard Assist</string>
+<key>CFBundleDisplayName</key><string>AKA · Ahjin’s Keyboard Assist</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-<key>CFBundleVersion</key><string>7</string>
-<key>CFBundleShortVersionString</key><string>5.1</string>
+<key>CFBundleVersion</key><string>8</string>
+<key>CFBundleShortVersionString</key><string>6.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleIconFile</key><string>AKS.icns</string>
+<key>CFBundleIconFile</key><string>AKA.icns</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>LSMultipleInstancesProhibited</key><true/>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSAccessibilityUsageDescription</key><string>AKS corrects typing locally. In a writing mode, it rewrites the current draft and presses Return when the AI rewrite is ready.</string>
+<key>NSAccessibilityUsageDescription</key><string>AKA corrects typing locally. In a writing mode, it rewrites the current draft and presses Return when the AI rewrite is ready.</string>
 </dict></plist>

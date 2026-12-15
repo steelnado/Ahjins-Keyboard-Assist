@@ -1,0 +1,158 @@
+AHJIN’S KEYBOARD ASSIST  •  AKA 6.0
+Offline writing modes for Android, macOS and Windows
+
+Try "hi how are u" in Shakespearean English. The saved reference is
+"Good morrow, dear companion! How fares thy spirit?"
+
+Android • Android 9 or later, 64-bit ARM
+Install AKA-6.0-Android.apk. It uses the same Android package and signing
+key as AKS Keyboard 1.0. Allow around 750 MB of free space during setup.
+This is a locally signed APK distributed outside Google Play.
+Open AKA Keyboard and tap Enable AKA. In Android settings enable Ahjin’s
+Keyboard Assist. Return to the app and tap Choose AKA. Hold space to
+switch keyboards. Test the local preview, then tap Use on keyboard.
+You can also choose a mode by tapping the name above the letter keys.
+
+Use a single line with the cursor at the end. Tap AI send once, then keep
+the chat focused. Tap Cancel while it is processing to stop the send.
+If the key says Rewrite, tap the app's own Send after reviewing the draft.
+Disable Send after rewriting to always review first. Some apps do not
+expose full drafts or permit replacement. The keyboard does not request
+Internet access. It releases the model after about 20 seconds of inactivity.
+Only settings and entries you explicitly save persist. Use a trusted
+keyboard for sensitive fields. Use Normal for emoji or unsupported drafts.
+
+For a custom voice, edit My style in the app and tap Save and preview my
+style. Select Use on keyboard to activate it.
+
+Saved sentences • all platforms
+On Android select the preview style and tap Saved sentences for this style.
+Add a sentence and its replacement. Tap any saved pair to edit or delete it.
+On Mac or Windows choose Writing Mode → Edit Saved Sentences. In sentences.txt
+use the exact mode name, then one pair per line. For example
+
+[Formal English]
+brb = I will return shortly.
+Can we talk later? = Could we continue this conversation later?
+
+Save and choose Reload Settings and Custom Words. Then reselect the mode.
+Remove a pair and reload to delete it. Use up to 128 pairs per desktop file
+or per style on Android, 255 characters on the left and 511 on the right.
+Use plain ASCII and different wording on each side. Leave out equals signs
+on the left. Case and a final period are ignored. Include the question mark
+if you type one. A saved whole message or sentence takes priority over AI.
+Your entries are stored locally in plain text. Avoid saving private details.
+
+AKA handles each sentence and assembles one final message. Recognized
+examples and saved pairs have fixed wording. Other sentences use the
+local model, retries and grammar rules. If one sentence still fails the
+checks, the tracked draft is held together. Preview can show the sentence
+number. AI may change meaning. Review important messages before sending.
+
+Mac and Windows
+
+Quit any older AKA, AKS or EDC Autocorrect instance before opening version 6.0.
+Use one copy at a time. Keep your existing settings and custom rules.
+
+Mac • Apple silicon or Intel, macOS 13 or later
+Unzip AKA-6.0-Mac.zip, move AKA.app to Applications and open it. If the
+menu bar shows AKA !, enable this copy in System Settings → Privacy &
+Security → Accessibility. Use + if the new app is missing. AKA checks
+for access automatically. Control–Option–P pauses or resumes it.
+This is a locally signed build without Apple notarization. On first launch
+AKA copies available AKS settings, custom words and modes into its own folder.
+
+Windows • x64
+Extract the entire AKA-6.0-Windows.zip into a writable folder. Open AKA.exe
+from inside the extracted folder. Keep AKA.gguf and all DLLs beside the EXE.
+Right-click the AKA tray icon for the menu. Ctrl+Alt+P pauses or resumes.
+To reuse your rules, copy settings.txt, custom.txt and modes.txt into the
+new folder before opening the app. Copy sentences.txt if you already have one. The Windows executable is unsigned.
+
+Try it privately first
+Open Preview a Rewrite from the AKA menu. The first preview may take a
+while. One first run on an M2 Mac took 18 seconds to load and generate.
+Leave the preview open until the text appears. Later rewrites can be much
+faster.
+
+Choose Shakespearean English
+and enter hi how are u. A test result was “Good morrow, dear companion! How fares thy spirit?”
+For a longer test, choose Formal English and try
+  I finished the project yesterday. Can you send me the photos?
+A test result was
+  I completed the project yesterday. Would you be able to provide me with the photos?
+
+The preview never sends. Close it to keep your current setting or choose
+Use Mode & Auto-Send to enable the selected mode. AI can change meaning,
+omit details or give an awkward result. Review important messages in Preview
+and use manual sending for anything sensitive.
+
+Writing in a chat app
+1. Pick one style from Writing Mode. The model starts loading locally.
+2. Start in an empty chat box. Type an English message in one continuous
+   line. Multiple sentences are fine. AKA prepares a rewrite after about
+   180 ms of idle time, so preparation may start before you press Enter.
+3. Press Enter once. Stay in the same chat box. AKA waits for the local
+   model, replaces the draft with the accepted rewrite and presses Return
+   once. In apps like Discord, that normally sends the message. In some
+   editors, Return inserts a new line instead.
+4. Press Escape to cancel while Queued. Typing more, clicking or switching
+   apps also cancels a queued send. Once delivery starts it cannot be undone
+   by pressing Escape. Even a ready rewrite has a brief 340 ms delay.
+
+What the indicators mean
+On Mac, check the menu bar. On Windows, hover over the tray icon.
+  AI / Rewriting      The model is working. You can press Enter now.
+  Ready               The rewrite is prepared. Press Enter once to send.
+  Queued              Enter was received. Leave the chat focused and wait.
+  Held                No accepted rewrite. Edit the message or change mode.
+  Esc                 Tracking was interrupted. Press Escape to reset it,
+                      then clear the text box and start fresh.
+
+There is no half-second cutoff. Loading and generation may take several
+seconds on first use or after idle time. If a tracked rewrite fails, the
+draft stays unsent. To send the original manually, pause AKA first.
+No network connection, account or API key is used.
+
+Normal autocorrect
+Pick the active style again or select Normal autocorrect to turn off AI.
+AKA starts in Normal. With the default missing keys, ik becomes idk, ix
+becomes idc and idk stays idk. Backspace immediately undoes a correction.
+If E, D and C work normally, set missing= in settings.txt, save and reload.
+
+Custom writing modes
+Open Writing Mode → Edit Custom Modes. Add a section to modes.txt, save,
+then select Reload Settings and Custom Words. Reload returns to Normal.
+
+[Club Chat]
+base=Polite English
+tone=clear, friendly English for a school club
+see you later=See you at the next meeting!
+
+Use plain ASCII. The optional tone line is a short style description, up to
+127 characters. It overrides the base style description. A base can be Plain
+or any of the 28 built-in writing styles. Exact whole-message replacements
+bypass AI. Other phrase substitutions happen before generation. Optional
+prefix and suffix settings are applied only if you define them. A new setup
+includes two editable examples. Up to ten custom modes are supported.
+On Mac, settings live in ~/Library/Application Support/AKA.
+
+Limits and privacy
+The AI is LiquidAI LFM2.5-350M-QAD-Q4_0, a 219 MB model run with llama.cpp.
+It loads for writing modes or Preview. AKA releases the model when you
+switch to Normal, pause, or leave it idle for about one minute. System caches
+can remain. The active draft and candidate stay in local memory. AKA does
+not record typing history, contact a server or read the clipboard.
+
+Use standard ASCII keyboard characters. Input and output each have a
+2,000-character limit. The model also has a finite context budget. Long or
+complex drafts may be held. Backspace, Delete and plain Left/Right arrows
+are supported. Avoid pasted text, emoji, selections, existing drafts, mouse
+editing, Shift+Enter and editors that change your text as you type. AKA
+cannot read back the field to check its contents. In untracked fields or for
+slash commands, Enter may pass through and send the original. Pause for
+passwords, terminals, private data and any app where Enter should be manual.
+Some apps reject synthetic input. Live Discord delivery has not been verified.
+
+Android licenses appear in the app. Desktop licenses are in the Windows folder or on Mac
+under Contents/Resources. Review LFM-License.txt before commercial use.

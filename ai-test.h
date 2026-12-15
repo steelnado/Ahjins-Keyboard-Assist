@@ -23,6 +23,32 @@ static int offlineAIcheck(const char *file) {
     if (!prepareMessage(&customMode, POLITE, "can you help me with my homework") ||
         acceptable(&customMode, "Certainly! I can help you with homework. What would you like?"))
         return 20;
+    for (int mode = 1; mode < FIRST_CUSTOM; mode++) {
+        Message greeting;
+        if (!prepareMessage(&greeting, mode, "hi how are u") || !greeting.exact ||
+            strcmp(greeting.clean, examplesByMode[mode].hello))
+            return 23;
+        if (!prepareMessage(&greeting, mode, "Can you send me the file?") ||
+            strcmp(greeting.clean, examplesByMode[mode].file))
+            return 24;
+    }
+    saved.entries[0] = (Saved){"Formal English", "Meet me later.", "Let us reconvene later."};
+    saved.entries[1] = (Saved){"Formal English", "Hi how are u", "How have you been keeping?"};
+    saved.count = 2;
+    Message pair;
+    if (!prepareMessage(&pair, FORMAL, "hi how are u") ||
+        strcmp(pair.clean, "How have you been keeping?"))
+        return 25;
+    if (!prepareMessage(&pair, FORMAL, "Meet me later. Can you send me the file?") ||
+        !pair.slot[0] || !pair.slot[1])
+        return 26;
+    saved.count = 0;
+    if (!prepareMessage(&customMode, FORMAL, "I am tired and I want to go home.") ||
+        acceptable(&customMode, "O woeful soul, thy heart yearns for the warmth of home."))
+        return 27;
+    if (!prepareMessage(&customMode, FORMAL, "Can we meet at 5 pm?") ||
+        acceptable(&customMode, "Would you be available at 5 am?"))
+        return 28;
     Message guard;
     if (!prepareMessage(&guard, FORMAL, "I will meet you at 5 pm"))
         return 11;
@@ -44,21 +70,22 @@ static int offlineAIcheck(const char *file) {
         while (waitingForDraft(clockMs()) && clockMs() - start < 60000)
             sleepMs(10);
         int state = readAI(writing, draft.text, NULL);
-        printf("One Enter, local model test %d, %llu ms, state %d\n", i, (unsigned long long)(clockMs() - start),
-               state);
+        printf("One Enter, local model test %d, %llu ms, state %d\n", i,
+               (unsigned long long)(clockMs() - start), state);
         if (state == AI_ERROR || state == AI_WAIT) {
             rc = 13;
             break;
         }
         if (state == AI_REFUSED) {
-            if (!i || finishDraft(clockMs(), 1, &(Rewrite){0}) || draft.pending || !draft.len)
+            if (finishDraft(clockMs(), 1, &(Rewrite){0}) || draft.pending || !draft.len)
                 rc = 14;
-            continue;
+            else
+                rc = 29;
+            break;
         }
         Rewrite r = {0};
         if (!finishDraft(clockMs(), 1, &r) || draft.pending || finishDraft(clockMs(), 1, &r) ||
-            r.erase != strlen(samples[i]) ||
-            !differentWords(samples[i], r.text)) {
+            r.erase != strlen(samples[i]) || !differentWords(samples[i], r.text)) {
             rc = 15;
             break;
         }

@@ -12,7 +12,7 @@ def block(name,value=b'',children=(),text=False):
     for child in children:
         b=align(b)+child
     return pack('<HHH',len(b),len(value)//(2 if text else 1),int(text))+b[6:]
-icon=Path('AKS.ico').read_bytes()
+icon=Path('AKA.ico').read_bytes()
 result=record(0,0,b'')
 group=icon[:6]
 for i in range(unpack_from('<H',icon,4)[0]):
@@ -21,10 +21,10 @@ for i in range(unpack_from('<H',icon,4)[0]):
     result+=record(3,i+1,icon[offset:offset+n])
     group+=icon[base:base+12]+pack('<H',i+1)
 result+=record(14,1,group)
-values=dict(FileDescription="Ahjin’s Keyboard Assist",ProductName="Ahjin’s Keyboard Assist",FileVersion="5.1.0",ProductVersion="5.1.0",OriginalFilename="AKS.exe")
+values=dict(FileDescription="AKA · Ahjin’s Keyboard Assist",ProductName="AKA · Ahjin’s Keyboard Assist",FileVersion="6.0.0",ProductVersion="6.0.0",OriginalFilename="AKA.exe")
 table=block('040904B0',children=[block(k,wide(v),text=True) for k,v in values.items()],text=True)
 strings=block('StringFileInfo',children=[table],text=True)
 lang=block('VarFileInfo',children=[block('Translation',pack('<HH',0x409,1200))],text=True)
-fixed=pack('<13I',0xFEEF04BD,65536,327681,0,327681,0,63,0,0x40004,1,0,0,0)
+fixed=pack('<13I',0xFEEF04BD,65536,393216,0,393216,0,63,0,0x40004,1,0,0,0)
 result+=record(16,1,block('VS_VERSION_INFO',fixed,[strings,lang]))
-Path('AKS.res').write_bytes(result)
+Path('AKA.res').write_bytes(result)

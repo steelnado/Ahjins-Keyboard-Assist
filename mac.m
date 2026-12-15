@@ -23,13 +23,14 @@ static int seed(const char *path, const char *text) {
 #ifndef AKS_FIXTURE
 #include "ai-test.h"
 #endif
-static char modesFile[PATH_MAX];
+static char modesFile[PATH_MAX], sentenceFile[PATH_MAX];
 static NSMenu *writingMenu;
 static NSMenuItem *writingItem;
 static pid_t draftPID;
 static BOOL heldReturn;
 static BOOL loadModes(void) {
-    return seed(modesFile, defaultModes) && readStyles(fopen(modesFile, "rb"));
+    return seed(modesFile, defaultModes) && readStyles(fopen(modesFile, "rb")) &&
+           seed(sentenceFile, defaultSentences) && readSentences(fopen(sentenceFile, "rb"));
 }
 static uint64_t msClock(void) {
     return (uint64_t)(NSProcessInfo.processInfo.systemUptime * 1000.0);
@@ -86,6 +87,8 @@ static BOOL useDirectory(NSURL *directory) {
     NSURL *m = [directory URLByAppendingPathComponent:@"modes.txt"];
     if (![m getFileSystemRepresentation:modesFile maxLength:sizeof(modesFile)])
         return NO;
+    if (![[directory URLByAppendingPathComponent:@"sentences.txt"]
+          getFileSystemRepresentation:sentenceFile maxLength:sizeof(sentenceFile)])return NO;
     return initConfig() && loadModes();
 }
 
@@ -105,20 +108,20 @@ static BOOL listenerReady(void) {
 }
 static void refresh(void) {
     BOOL ready = accessibilityGranted && listenerReady();
-    statusItem.button.title = (!ready ? @"AKS !" : paused ? @"AKS Ⅱ" : @"AKS");
+    statusItem.button.title = (!ready ? @"AKA !" : paused ? @"AKA Ⅱ" : @"AKA");
     statusItem.button.toolTip =
-        (!accessibilityGranted ? @"AKS needs Accessibility access"
+        (!accessibilityGranted ? @"AKA needs Accessibility access"
          : !ready              ? @"Accessibility enabled. Reconnecting the keyboard listener…"
          : paused              ? @"Autocorrect paused"
-                               : @"Ahjin’s Keyboard Assist");
+                               : @"AKA · Ahjin’s Keyboard Assist");
     if (ready && !paused && writing) {
         int state = draftStatus();
-        statusItem.button.title = draft.blocked                              ? @"AKS · Esc"
-                                  : draft.pending                            ? @"AKS · Queued"
-                                  : state == AI_WAIT                         ? @"AKS · AI"
-                                  : state == AI_READY                        ? @"AKS · Ready"
-                                  : state == AI_REFUSED || state == AI_ERROR ? @"AKS · Held"
-                                                                             : @"AKS ✦";
+        statusItem.button.title = draft.blocked                              ? @"AKA · Esc"
+                                  : draft.pending                            ? @"AKA · Queued"
+                                  : state == AI_WAIT                         ? @"AKA · AI"
+                                  : state == AI_READY                        ? @"AKA · Ready"
+                                  : state == AI_REFUSED || state == AI_ERROR ? @"AKA · Held"
+                                                                             : @"AKA ✦";
         statusItem.button.toolTip =
             draft.blocked         ? @"Reset with Escape and start in an empty box."
             : draft.pending       ? @"Sending when the AI is ready. Escape cancels."
@@ -644,31 +647,33 @@ static void alert(NSString *title, NSString *detail) {
     NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
                                                           inDomains:NSUserDomainMask]
                          .firstObject;
-    self.directory = [support URLByAppendingPathComponent:@"AKS" isDirectory:YES];
+    self.directory = [support URLByAppendingPathComponent:@"AKA" isDirectory:YES];
     NSFileManager *fm = NSFileManager.defaultManager;
     if (![fm fileExistsAtPath:self.directory.path]) {
         [fm createDirectoryAtURL:self.directory
             withIntermediateDirectories:YES
                              attributes:nil
                                   error:nil];
-        NSURL *old = [support URLByAppendingPathComponent:@"EDC Autocorrect" isDirectory:YES];
-        for (NSString *name in @[ @"settings.txt", @"custom.txt" ])
+        NSURL *old = [support URLByAppendingPathComponent:@"AKS" isDirectory:YES];
+        if (![fm fileExistsAtPath:old.path])
+            old = [support URLByAppendingPathComponent:@"EDC Autocorrect" isDirectory:YES];
+        for (NSString *name in @[ @"settings.txt", @"custom.txt", @"modes.txt" ])
             [fm copyItemAtURL:[old URLByAppendingPathComponent:name]
                         toURL:[self.directory URLByAppendingPathComponent:name]
                         error:nil];
     }
     if (!useDirectory(self.directory)) {
-        alert(@"Check your AKS settings",
-              @"Make sure settings.txt, custom.txt and modes.txt are readable and "
+        alert(@"Check your AKA settings",
+              @"Make sure settings.txt, custom.txt, modes.txt and sentences.txt are readable and "
               @"contain valid rules. The settings folder will open now.");
         [self openFolder:nil];
         [NSApp terminate:nil];
         return;
     }
-    NSString *modelPath = [NSBundle.mainBundle pathForResource:@"AKS" ofType:@"gguf"];
+    NSString *modelPath = [NSBundle.mainBundle pathForResource:@"AKA" ofType:@"gguf"];
     if (!modelPath || !startAI(modelPath.fileSystemRepresentation))
         alert(@"Local AI unavailable",
-              @"Check that AKS.gguf is in the app resources. Automatic sending is disabled.");
+              @"Check that AKA.gguf is in the app resources. Automatic sending is disabled.");
     prepareKeys();
     [NSDistributedNotificationCenter.defaultCenter
         addObserver:self
@@ -676,7 +681,11 @@ static void alert(NSString *title, NSString *detail) {
                name:(__bridge NSString *)kTISNotifySelectedKeyboardInputSourceChanged
              object:nil];
     statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
-    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Ahjin’s Keyboard Assist"];
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"AKA · Ahjin’s Keyboard Assist"];
+    NSImage *mark = [NSApp.applicationIconImage copy];
+    mark.size = NSMakeSize(20,20);
+    statusItem.button.image = mark;
+    statusItem.button.imagePosition = NSImageLeft;
     statusItem.menu = menu;
     menu.delegate = self;
     menu.autoenablesItems = NO;
@@ -698,7 +707,7 @@ static void alert(NSString *title, NSString *detail) {
                                             refresh();
                                         }
                                       }];
-    [self add:@"Ahjin’s Keyboard Assist 5.1" action:NULL].enabled = NO;
+    [self add:@"AKA · Ahjin’s Keyboard Assist 6.0" action:NULL].enabled = NO;
     compatibility = [NSUserDefaults.standardUserDefaults boolForKey:@"UseSessionQueue"];
     permissionItem = [self add:@"Enable Accessibility…" action:@selector(grant:)];
     pauseItem = [self add:@"Pause Autocorrect" action:@selector(togglePause:)];
@@ -717,7 +726,7 @@ static void alert(NSString *title, NSString *detail) {
     [self add:@"Reload Settings and Custom Words" action:@selector(reload:)];
     loginItem = [self add:@"Open at Login" action:@selector(login:)];
     [menu addItem:NSMenuItem.separatorItem];
-    [self add:@"Quit Ahjin’s Keyboard Assist" action:@selector(quit:)];
+    [self add:@"Quit AKA · Ahjin’s Keyboard Assist" action:@selector(quit:)];
     [NSWorkspace.sharedWorkspace.notificationCenter
         addObserver:self
            selector:@selector(clear:)
@@ -727,11 +736,11 @@ static void alert(NSString *title, NSString *detail) {
     [self monitorAccess];
     if (!accessibilityGranted) {
         NSAlert *a = [NSAlert new];
-        a.messageText = @"Allow AKS to correct typing";
+        a.messageText = @"Allow AKA to correct typing";
         a.informativeText =
-            @"In Privacy & Security → Accessibility, enable Ahjin’s Keyboard Assist. Use + to "
+            @"In Privacy & Security → Accessibility, enable AKA · Ahjin’s Keyboard Assist. Use + to "
             @"add this copy if needed. If the old version is listed, remove it and add "
-            @"this version. AKS will connect automatically when access is granted.";
+            @"this version. AKA will connect automatically when access is granted.";
         [a addButtonWithTitle:@"Open Settings"];
         [a addButtonWithTitle:@"Later"];
         [NSApp activateIgnoringOtherApps:YES];
@@ -775,6 +784,8 @@ static void alert(NSString *title, NSString *detail) {
                                               action:@selector(editStyles:)
                                        keyEquivalent:@""];
     edit.target = self;
+    [writingMenu addItemWithTitle:@"Edit Saved Sentences…" action:@selector(editSentences:)
+                    keyEquivalent:@""].target = self;
     [writingMenu addItemWithTitle:@"Press Enter once · Sends when AI is ready"
                            action:NULL
                     keyEquivalent:@""]
@@ -784,6 +795,9 @@ static void alert(NSString *title, NSString *detail) {
 - (void)chooseStyle:(NSMenuItem *)sender {
     writingMode(writing == sender.tag ? 0 : (int)sender.tag);
     [self rebuildModes];
+}
+- (void)editSentences:(id)sender {
+    [NSWorkspace.sharedWorkspace openURL:[self.directory URLByAppendingPathComponent:@"sentences.txt"]];
 }
 - (void)editStyles:(id)sender {
     [NSWorkspace.sharedWorkspace openURL:[self.directory URLByAppendingPathComponent:@"modes.txt"]];
@@ -873,13 +887,13 @@ static void alert(NSString *title, NSString *detail) {
     if (!startTap()) {
         if (accessibilityGranted)
             alert(@"Accessibility is enabled",
-                  @"AKS is reconnecting the keyboard listener automatically.");
+                  @"AKA is reconnecting the keyboard listener automatically.");
         else
             [self grant:nil];
         return;
     }
     if (paused) {
-        alert(@"Autocorrect is paused", @"Choose Resume Autocorrect in the AKS menu and try again.");
+        alert(@"Autocorrect is paused", @"Choose Resume Autocorrect in the AKA menu and try again.");
         return;
     }
     reset(&token);
@@ -887,7 +901,7 @@ static void alert(NSString *title, NSString *detail) {
     a.messageText = @"Test system-wide typing";
     a.informativeText = @"Type ik ix hllo and press Space after each word. With the default rules, "
                         @"you should see idk idc hello. If the result looks wrong, switch "
-                        @"Compatibility Mode in the AKS menu and retry.";
+                        @"Compatibility Mode in the AKA menu and retry.";
     NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 360, 30)];
     field.font = [NSFont systemFontOfSize:16];
     field.placeholderString = @"Type here";
@@ -907,8 +921,8 @@ static void alert(NSString *title, NSString *detail) {
 - (void)reload:(id)sender {
     writingMode(0);
     if (!initConfig() || !loadModes())
-        alert(@"Couldn’t reload AKS",
-              @"Check settings.txt, custom.txt and modes.txt. Correct any invalid entries and reload.");
+        alert(@"Couldn’t reload AKA",
+              @"Check settings.txt, custom.txt, modes.txt and sentences.txt. Correct any invalid entries and reload.");
     else
         [self rebuildModes];
 }
@@ -994,7 +1008,7 @@ int main(int argc, char **argv) {
     @autoreleasepool {
 #ifndef AKS_FIXTURE
         if (argc == 2 && !strcmp(argv[1], "--ai-test")) {
-            NSString *path = [NSBundle.mainBundle pathForResource:@"AKS" ofType:@"gguf"];
+            NSString *path = [NSBundle.mainBundle pathForResource:@"AKA" ofType:@"gguf"];
             return offlineAIcheck(path.fileSystemRepresentation);
         }
 #endif

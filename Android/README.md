@@ -1,4 +1,4 @@
-# AKS Android 1.0
+# AKA Android 6.0
 A native Android IME, local preview activity and on-device C inference bridge.
 The keyboard uses Android InputConnection. It snapshots a single draft on Enter
 and checks the active input session, text, selection and final edit before
@@ -23,7 +23,7 @@ requires uninstalling any previous version signed with a different key.
     sh native.sh
     sh build.sh
 
-The output is build/AKS.apk. Dependencies download into a sibling ai folder
+The output is build/AKS.apk. Rename this to AKA-6.0-Android.apk for distribution. Dependencies download into a sibling ai folder
 and checksums are verified. The package uses Android API 28+, arm64-v8a.
 Model and runtime components are bundled for offline usage.
 

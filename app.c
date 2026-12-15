@@ -6,10 +6,10 @@
 #include <wchar.h>
 #include "engine.h"
 
-#define TITLE L"Ahjin’s Keyboard Assist"
+#define TITLE L"AKA · Ahjin’s Keyboard Assist"
 #define WM_TRAY (WM_APP + 51)
 #define TAG ((ULONG_PTR)0x45444332)
-enum { PAUSE = 1, RELOAD, STARTUP, FOLDER, QUIT, PREVIEW, EDITMODES, MODE_BASE = 100 };
+enum { PAUSE = 1, RELOAD, STARTUP, FOLDER, QUIT, PREVIEW, EDITMODES, SENTENCES, MODE_BASE = 100 };
 static const WCHAR runKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const WCHAR runName[] = L"EDCAutocorrect";
 static WCHAR exe[4096], folder[4096], settings[4128], fixes[4128], quoted[4100];
@@ -55,11 +55,13 @@ typedef WCHAR PathChar;
 #include "ai-test.h"
 #endif
 static HWND originRoot, originField, previewWin, entryBox, chooser, example;
-static WCHAR modesFile[4128];
+static WCHAR modesFile[4128], sentenceFile[4128];
 static int holding;
 static BOOL loadModes(void) {
     wcscat(wcscpy(modesFile, folder), L"modes.txt");
-    return seed(modesFile, defaultModes) && readStyles(_wfopen(modesFile, L"rb"));
+    wcscat(wcscpy(sentenceFile, folder), L"sentences.txt");
+    return seed(modesFile, defaultModes) && readStyles(_wfopen(modesFile, L"rb")) &&
+           seed(sentenceFile, defaultSentences) && readSentences(_wfopen(sentenceFile, L"rb"));
 }
 static void modeTitle(int id, WCHAR *dst) {
     MultiByteToWideChar(CP_UTF8, 0, styleName(id), -1, dst, 64);
@@ -339,13 +341,13 @@ static BOOL tray(DWORD action) {
         paused ? LoadIconW(NULL, IDI_WARNING) : LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1));
     if (!icon.hIcon)
         icon.hIcon = LoadIconW(NULL, IDI_APPLICATION);
-    wcscpy(icon.szTip, paused          ? L"Ahjin’s Keyboard Assist | Paused"
-                       : engine->slang ? L"Ahjin’s Keyboard Assist | Chat on"
-                                       : L"Ahjin’s Keyboard Assist | On");
+    wcscpy(icon.szTip, paused          ? L"AKA · Ahjin’s Keyboard Assist | Paused"
+                       : engine->slang ? L"AKA · Ahjin’s Keyboard Assist | Chat on"
+                                       : L"AKA · Ahjin’s Keyboard Assist | On");
     if (writing && !paused) {
         WCHAR label[64];
         modeTitle(writing, label);
-        wcscat(wcscpy(icon.szTip, L"AKS | "), label);
+        wcscat(wcscpy(icon.szTip, L"AKA | "), label);
         int state = draftStatus();
         wcscat(icon.szTip, draft.blocked                              ? L" | Esc to reset"
                            : draft.pending                            ? L" | Queued - Esc cancels"
@@ -393,7 +395,7 @@ static void updateExample(void) {
         if (wcscmp(old, wout))
             SetWindowTextW(example, wout);
     } else
-        SetWindowTextW(example, L"No rewrite available. AKS will leave this draft unsent.");
+        SetWindowTextW(example, L"No rewrite available. AKA will leave this draft unsent.");
 }
 static HWND child(HWND h, const WCHAR *type, const WCHAR *label, DWORD style, int x, int y, int w,
                   int height, int id) {
@@ -459,13 +461,13 @@ static LRESULT CALLBACK previewProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
 static void preview(void) {
     if (!previewWin) {
         WNDCLASSW wc = {0};
-        wc.lpszClassName = L"AKSPreview";
+        wc.lpszClassName = L"AKAPreview";
         wc.hInstance = GetModuleHandleW(NULL);
         wc.lpfnWndProc = previewProc;
         wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
         wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
         RegisterClassW(&wc);
-        previewWin = CreateWindowW(wc.lpszClassName, L"AKS - Preview a Rewrite",
+        previewWin = CreateWindowW(wc.lpszClassName, L"AKA - Preview a Rewrite",
                                    WS_CAPTION | WS_SYSMENU | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT,
                                    488, 336, NULL, NULL, wc.hInstance, NULL);
     }
@@ -482,7 +484,7 @@ static void menu(void) {
     HMENU h = CreatePopupMenu();
     if (!h)
         return;
-    AppendMenuW(h, MF_STRING | MF_GRAYED, 0, L"Ahjin’s Keyboard Assist  5.1");
+    AppendMenuW(h, MF_STRING | MF_GRAYED, 0, L"AKA · Ahjin’s Keyboard Assist  6.0");
     HMENU choices = CreatePopupMenu();
     for (int i = 0; i < FIRST_CUSTOM + styles.count; i++) {
         WCHAR title[64];
@@ -492,6 +494,7 @@ static void menu(void) {
             AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
     }
     AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(choices, MF_STRING, SENTENCES, L"Edit Saved Sentences...");
     AppendMenuW(choices, MF_STRING, EDITMODES, L"Edit Custom Modes...");
     AppendMenuW(choices, MF_STRING | MF_GRAYED, 0, L"Press Enter once | Sends when AI is ready");
     WCHAR title[64], caption[100];
@@ -520,6 +523,9 @@ static void menu(void) {
     case PREVIEW:
         preview();
         break;
+    case SENTENCES:
+        ShellExecuteW(NULL, L"open", sentenceFile, NULL, NULL, SW_SHOWNORMAL);
+        break;
     case EDITMODES:
         ShellExecuteW(NULL, L"open", modesFile, NULL, NULL, SW_SHOWNORMAL);
         break;
@@ -531,7 +537,7 @@ static void menu(void) {
             DestroyWindow(previewWin);
         writingMode(0);
         if (!loadConfig() || !loadModes())
-            warn(L"Check settings.txt, custom.txt and modes.txt. Fix any invalid entries and reload.");
+            warn(L"Check settings.txt, custom.txt, modes.txt and sentences.txt. Fix any invalid entries and reload.");
         tray(NIM_MODIFY);
         break;
     case STARTUP:
@@ -598,7 +604,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR args, int show) {
     if (!wcscmp(args, L"--ai-test")) {
         WCHAR path[4128];
         char modelpath[16384];
-        wcscat(wcscpy(path, folder), L"AKS.gguf");
+        wcscat(wcscpy(path, folder), L"AKA.gguf");
         if (!WideCharToMultiByte(CP_UTF8, 0, path, -1, modelpath, sizeof modelpath, NULL, NULL))
             return 9;
         return offlineAIcheck(modelpath);
@@ -624,7 +630,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR args, int show) {
     }
     HANDLE lock = CreateMutexW(NULL, FALSE, L"EDCAutocorrectSingleton");
     if (!lock || GetLastError() == ERROR_ALREADY_EXISTS) {
-        warn(L"AKS or EDC Autocorrect is already running. Exit the older copy from the tray before "
+        warn(L"AKA or EDC Autocorrect is already running. Exit the older copy from the tray before "
              L"starting this version.");
         if (lock)
             CloseHandle(lock);
@@ -633,13 +639,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR args, int show) {
     int status = 1;
     WCHAR path[4128];
     char utf8path[16384];
-    wcscat(wcscpy(path, folder), L"AKS.gguf");
+    wcscat(wcscpy(path, folder), L"AKA.gguf");
     if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES ||
         !WideCharToMultiByte(CP_UTF8, 0, path, -1, utf8path, sizeof utf8path, NULL, NULL) ||
         !startAI(utf8path))
-        warn(L"AI unavailable. Extract the full ZIP, keeping AKS.gguf beside AKS.exe.");
+        warn(L"AI unavailable. Extract the full ZIP, keeping AKA.gguf beside AKA.exe.");
     if (!initConfig() || !loadModes()) {
-        warn(L"Use a writable folder and check settings.txt, custom.txt and modes.txt for invalid "
+        warn(L"Use a writable folder and check settings.txt, custom.txt, modes.txt and sentences.txt for invalid "
              L"lines. Use "
              L"plain English text.");
         goto done;
@@ -647,7 +653,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR args, int show) {
     WNDCLASSW wc = {0};
     wc.lpfnWndProc = handler;
     wc.hInstance = inst;
-    wc.lpszClassName = L"AKSChatTray";
+    wc.lpszClassName = L"AKAChatTray";
     taskbar = RegisterWindowMessageW(L"TaskbarCreated");
     if (!RegisterClassW(&wc))
         goto done;
