@@ -95,16 +95,23 @@ static CGEventTimestamp previous;
 static pid_t activePid;
 static NSStatusItem *statusItem;
 static NSMenuItem *pauseItem, *permissionItem, *loginItem;
+static BOOL accessibilityGranted;
+static BOOL listenerReady(void) {
+    return tap && source && CFMachPortIsValid(tap) && CFRunLoopSourceIsValid(source) &&
+           CGEventTapIsEnabled(tap);
+}
 static void refresh(void) {
-    BOOL ready = tap && CGEventTapIsEnabled(tap);
+    BOOL ready = accessibilityGranted && listenerReady();
     statusItem.button.title = (!ready ? @"AKS !" : paused ? @"AKS Ⅱ" : @"AKS");
-    statusItem.button.toolTip = (!ready   ? @"AKS needs Accessibility access"
+    statusItem.button.toolTip = (!accessibilityGranted ? @"AKS needs Accessibility access"
+                                 : !ready ? @"Accessibility enabled. Reconnecting the keyboard listener…"
                                  : paused ? @"Autocorrect paused"
                                           : @"Ahjin’s Keyboard Assist");
     if (ready && !paused && writing)
         statusItem.button.title = draft.blocked ? @"AKS · Esc" : draft.pending ? @"AKS · 1s" : @"AKS ✦";
     if (writingItem)
         writingItem.title = [NSString stringWithFormat:@"Writing Mode · %s", styleName(writing)];
+    permissionItem.title = accessibilityGranted ? @"Retry Keyboard Listener" : @"Enable Accessibility…";
     permissionItem.hidden = ready;
     compatItem.state = compatibility ? NSControlStateValueOn : NSControlStateValueOff;
     pauseItem.enabled = ready;
@@ -339,7 +346,8 @@ static void waitForRewrite(pid_t pid) {
                            return;
                        }
                        id current = inputElement(pid);
-                       BOOL same = canEdit(pid) && !paused && !protectedElement(current) &&
+                       BOOL same = canEdit(pid) && !paused && AXIsProcessTrusted() &&
+                                   listenerReady() && !protectedElement(current) &&
                                    ((!original && !current) ||
                                     (original && current && [original isEqual:current]));
                        CGEventFlags held =
@@ -477,8 +485,9 @@ static CGEventRef onInput(CGEventTapProxy proxy, CGEventType type, CGEventRef ev
     (void)context;
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
         discardDraft();
-        if (type == kCGEventTapDisabledByTimeout && tap)
-            CGEventTapEnable(tap, true);
+        heldReturn = NO;
+        ++generation;
+        // The monitor checks trust before reconnecting outside this callback.
         refresh();
         return event;
     }
@@ -509,14 +518,12 @@ static void stopTap(void) {
         CFRelease(tap);
         tap = NULL;
     }
-    reset(&token);
+    ++generation;
+    heldReturn = NO;
+    draftPID = 0;
+    discardDraft();
 }
-static BOOL startTap(void) {
-    if (!AXIsProcessTrusted())
-        return NO;
-    if (tap && CGEventTapIsEnabled(tap))
-        return YES;
-    stopTap();
+static BOOL connectListener(void) {
     CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp) |
                        CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventRightMouseDown) |
                        CGEventMaskBit(kCGEventOtherMouseDown);
@@ -531,8 +538,29 @@ static BOOL startTap(void) {
     }
     CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
     CGEventTapEnable(tap, true);
+    if (listenerReady())
+        return YES;
+    stopTap();
+    return NO;
+}
+// Main run loop only. Never prompt from polling or reopen Settings automatically.
+static BOOL startTap(void) {
+    BOOL wasGranted = accessibilityGranted;
+    accessibilityGranted = AXIsProcessTrusted();
+    if (!accessibilityGranted) {
+        if (wasGranted || tap || source) {
+            stopTap();
+            refresh();
+        }
+        return NO;
+    }
+    if (listenerReady())
+        return YES;
+    if (tap || source)
+        stopTap();
+    BOOL connected = connectListener();
     refresh();
-    return CGEventTapIsEnabled(tap);
+    return connected;
 }
 static void alert(NSString *title, NSString *detail) {
     NSAlert *a = [NSAlert new];
@@ -543,13 +571,34 @@ static void alert(NSString *title, NSString *detail) {
 }
 @interface AKSApp : NSObject <NSApplicationDelegate, NSMenuDelegate>
 @property(nonatomic, strong) NSURL *directory;
-@property(nonatomic, strong) NSTimer *retry;
+@property(nonatomic, strong) NSTimer *accessMonitor;
+@property(nonatomic, weak) NSAlert *permissionAlert;
 @end
 @implementation AKSApp
 - (NSMenuItem *)add:(NSString *)title action:(SEL)action {
     NSMenuItem *item = [statusItem.menu addItemWithTitle:title action:action keyEquivalent:@""];
     item.target = self;
     return item;
+}
+- (void)checkAccess {
+    startTap();
+    NSAlert *a = self.permissionAlert;
+    if (accessibilityGranted && a && NSApp.modalWindow == a.window)
+        [NSApp stopModalWithCode:NSAlertSecondButtonReturn];
+}
+- (void)monitorAccess {
+    if (self.accessMonitor.valid)
+        return;
+    __weak AKSApp *owner = self;
+    self.accessMonitor = [NSTimer timerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
+        (void)timer;
+        [owner checkAccess];
+    }];
+    self.accessMonitor.tolerance = 0.1;
+    NSRunLoop *loop = NSRunLoop.mainRunLoop;
+    [loop addTimer:self.accessMonitor forMode:NSRunLoopCommonModes];
+    [loop addTimer:self.accessMonitor forMode:NSModalPanelRunLoopMode];
+    [self checkAccess];
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
@@ -594,7 +643,7 @@ static void alert(NSString *title, NSString *detail) {
                                         if (draft.changed && msClock() > draft.changed + 180000)
                                             blockDraft();
                                       }];
-    [self add:@"Ahjin’s Keyboard Assist 4.0" action:NULL].enabled = NO;
+    [self add:@"Ahjin’s Keyboard Assist 4.0.1" action:NULL].enabled = NO;
     compatibility = [NSUserDefaults.standardUserDefaults boolForKey:@"UseSessionQueue"];
     permissionItem = [self add:@"Enable Accessibility…" action:@selector(grant:)];
     pauseItem = [self add:@"Pause Autocorrect" action:@selector(togglePause:)];
@@ -620,44 +669,40 @@ static void alert(NSString *title, NSString *detail) {
                name:NSWorkspaceDidActivateApplicationNotification
              object:nil];
     refresh();
-    if (!startTap()) {
+    [self monitorAccess];
+    if (!accessibilityGranted) {
         NSAlert *a = [NSAlert new];
         a.messageText = @"Allow AKS to correct typing";
         a.informativeText =
             @"In Privacy & Security → Accessibility, enable Ahjin’s Keyboard Assist. Use + to "
             @"add this copy if needed. If the old version is listed, remove it and add "
-            @"this version. Corrections stay local. Control–Option–P pauses AKS.";
+            @"this version. AKS will connect automatically when access is granted.";
         [a addButtonWithTitle:@"Open Settings"];
         [a addButtonWithTitle:@"Later"];
         [NSApp activateIgnoringOtherApps:YES];
-        if ([a runModal] == NSAlertFirstButtonReturn)
+        self.permissionAlert = a;
+        NSModalResponse choice = [a runModal];
+        self.permissionAlert = nil;
+        if (choice == NSAlertFirstButtonReturn)
             [self grant:nil];
     }
 }
 - (void)menuNeedsUpdate:(NSMenu *)menu {
+    [self checkAccess];
     refresh();
     loginItem.state = SMAppService.mainAppService.status == SMAppServiceStatusEnabled
                           ? NSControlStateValueOn
                           : NSControlStateValueOff;
 }
 - (void)grant:(id)sender {
-    if (startTap())
+    if (startTap() || accessibilityGranted)
         return;
     AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)
                                       @{(__bridge NSString *)kAXTrustedCheckOptionPrompt : @YES});
     [NSWorkspace.sharedWorkspace
         openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_"
                                      @"Accessibility"]];
-    [self.retry invalidate];
-    __block int attempts = 0;
-    self.retry = [NSTimer scheduledTimerWithTimeInterval:2
-                                                 repeats:YES
-                                                   block:^(NSTimer *timer) {
-                                                     if (startTap() || ++attempts >= 60) {
-                                                         [timer invalidate];
-                                                         refresh();
-                                                     }
-                                                   }];
+
 }
 - (void)rebuildModes {
     [writingMenu removeAllItems];
@@ -773,7 +818,10 @@ static void alert(NSString *title, NSString *detail) {
         return;
     }
     if (!startTap()) {
-        [self grant:nil];
+        if (accessibilityGranted)
+            alert(@"Accessibility is enabled", @"AKS is reconnecting the keyboard listener automatically.");
+        else
+            [self grant:nil];
         return;
     }
     if (paused) {
@@ -827,7 +875,8 @@ static void alert(NSString *title, NSString *detail) {
 - (void)applicationWillTerminate:(NSNotification *)note {
     discardDraft();
     [NSDistributedNotificationCenter.defaultCenter removeObserver:self];
-    [self.retry invalidate];
+    [self.accessMonitor invalidate];
+    self.accessMonitor = nil;
     stopTap();
     free(engine);
     engine = NULL;

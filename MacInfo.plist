@@ -6,8 +6,8 @@
 <key>CFBundleName</key><string>Ahjin’s Keyboard Assist</string>
 <key>CFBundleDisplayName</key><string>Ahjin’s Keyboard Assist</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-<key>CFBundleVersion</key><string>4</string>
-<key>CFBundleShortVersionString</key><string>4.0</string>
+<key>CFBundleVersion</key><string>5</string>
+<key>CFBundleShortVersionString</key><string>4.0.1</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>AKS.icns</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
