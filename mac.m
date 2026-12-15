@@ -35,7 +35,8 @@ static BOOL useDirectory(NSURL *directory) {
 static const int64_t marker = 0x45444332;
 static CFMachPortRef tap;
 static CFRunLoopSourceRef source;
-static BOOL paused;
+static BOOL paused, compatibility;
+static NSMenuItem *compatItem;
 static CGEventTimestamp previous;
 static pid_t activePid;
 static NSStatusItem *statusItem;
@@ -47,6 +48,7 @@ static void refresh(void) {
                                  : paused ? @"Autocorrect paused"
                                           : @"EDC Autocorrect");
     permissionItem.hidden = ready;
+    compatItem.state = compatibility ? NSControlStateValueOn : NSControlStateValueOff;
     pauseItem.enabled = ready;
     pauseItem.title = paused ? @"Resume Autocorrect" : @"Pause Autocorrect";
 }
@@ -54,6 +56,70 @@ static void toggle(void) {
     reset(&token);
     paused = !paused;
     refresh();
+}
+
+// Set the real physical key as well as Unicode. AppKit and Chromium use both
+// representations. The mapping follows the active keyboard layout.
+typedef struct {
+    CGKeyCode code;
+    BOOL shifted, available;
+} Stroke;
+static Stroke strokes[128];
+static char layoutChars[2][128];
+
+static void prepareKeys(void) {
+    memset(strokes, 0, sizeof(strokes));
+    memset(layoutChars, 0, sizeof(layoutChars));
+    TISInputSourceRef current = TISCopyCurrentKeyboardLayoutInputSource();
+    CFDataRef data = current ? TISGetInputSourceProperty(current, kTISPropertyUnicodeKeyLayoutData) : NULL;
+    if (data) {
+        const UCKeyboardLayout *map = (const UCKeyboardLayout *)CFDataGetBytePtr(data);
+        UInt32 keyboard = LMGetKbdType();
+        for (int shift = 0; shift < 2; shift++) {
+            for (CGKeyCode code = 0; code <= kVK_ANSI_Grave; code++) {
+                UInt32 dead = 0;
+                UniChar chars[8];
+                UniCharCount n = 0;
+                OSStatus err = UCKeyTranslate(map, code, kUCKeyActionDown, shift ? shiftKey >> 8 : 0,
+                                             keyboard, kUCKeyTranslateNoDeadKeysMask, &dead, 8, &n, chars);
+                if (err || n != 1 || chars[0] < 32 || chars[0] >= 127)
+                    continue;
+                layoutChars[shift][code] = (char)chars[0];
+                if (!strokes[chars[0]].available)
+                    strokes[chars[0]] = (Stroke){code, shift, YES};
+            }
+        }
+    }
+    if (current)
+        CFRelease(current);
+    static const CGKeyCode letters[] = {
+        kVK_ANSI_A, kVK_ANSI_B, kVK_ANSI_C, kVK_ANSI_D, kVK_ANSI_E, kVK_ANSI_F, kVK_ANSI_G,
+        kVK_ANSI_H, kVK_ANSI_I, kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L, kVK_ANSI_M, kVK_ANSI_N,
+        kVK_ANSI_O, kVK_ANSI_P, kVK_ANSI_Q, kVK_ANSI_R, kVK_ANSI_S, kVK_ANSI_T, kVK_ANSI_U,
+        kVK_ANSI_V, kVK_ANSI_W, kVK_ANSI_X, kVK_ANSI_Y, kVK_ANSI_Z};
+    for (int j=0;j<26;j++) {
+        if(!strokes['a'+j].available) strokes['a'+j] = (Stroke){letters[j],NO,YES};
+        if(!strokes['A'+j].available) strokes['A'+j] = (Stroke){letters[j],YES,YES};
+    }
+    strokes[32] = (Stroke){kVK_Space,NO,YES};
+    strokes[127] = (Stroke){kVK_Delete,NO,YES};
+    reset(&token);
+}
+
+static CGEventRef keyEvent(UniChar ch, BOOL pressed) {
+    if (ch > 127)
+        return NULL;
+    Stroke s = strokes[ch];
+    CGEventRef event = CGEventCreateKeyboardEvent(NULL, s.available ? s.code : (CGKeyCode)0, pressed);
+    if (event) {
+        CGEventSetFlags(event, s.shifted ? kCGEventFlagMaskShift : 0);
+        CGEventSetIntegerValueField(event, kCGEventSourceUserData, marker);
+        CGEventSetIntegerValueField(event, kCGKeyboardEventAutorepeat, 0);
+        // A bare keycode 51 can be ignored by NSTextInputContext. U+007F
+        // is the Mac backward-delete character, including in Chromium.
+        CGEventKeyboardSetUnicodeString(event, 1, &ch);
+    }
+    return event;
 }
 
 // Generate only the changed suffix. The physical space, punctuation, Tab or
@@ -66,17 +132,11 @@ static BOOL sendEdit(CGEventTapProxy proxy, const Edit *edit, Emit emit) {
     for (size_t i = 0; i < end; i++) {
         BOOL del = i < edit->erase;
         for (int down = 1; down >= 0; down--) {
-            CGEventRef event = CGEventCreateKeyboardEvent(NULL, del ? kVK_Delete : kVK_ANSI_A, down);
+            UniChar ch = del ? 0x7f : (unsigned char)edit->insert[i - edit->erase];
+            CGEventRef event = keyEvent(ch, down);
             if (!event) {
-                for (size_t j = 0; j < count; j++)
-                    CFRelease(batch[j]);
+                for (size_t j = 0; j < count; j++) CFRelease(batch[j]);
                 return NO;
-            }
-            CGEventSetFlags(event, 0);
-            CGEventSetIntegerValueField(event, kCGEventSourceUserData, marker);
-            if (!del) {
-                UniChar ch = (unsigned char)edit->insert[i - edit->erase];
-                CGEventKeyboardSetUnicodeString(event, 1, &ch);
             }
             batch[count++] = event;
         }
@@ -115,9 +175,23 @@ static int translateKey(CGEventRef event, CGKeyCode key) {
     CGEventKeyboardGetUnicodeString(event, 4, &n, u);
     if (n == 1 && u[0] >= 32 && u[0] < 127)
         return u[0];
+    if ((n == 0 || (n == 1 && !u[0])) && key < 128) {
+        CGEventFlags flags = CGEventGetFlags(event);
+        char c = layoutChars[!!(flags & kCGEventFlagMaskShift)][key];
+        if (letter(c) && (flags & kCGEventFlagMaskAlphaShift))
+            c = c == upper(c) ? lower(c) : upper(c);
+        return c;
+    }
     if (n == 1 && u[0] >= 0xf700 && u[0] <= 0xf8ff)
         return -1;
     return 0;
+}
+// Some web editors do not receive events posted from inside the tap.
+// In compatibility mode, send one marked sequence through the session queue.
+// The copied printable separator goes last. Never synthesize Return or Tab.
+static void queueKey(CGEventTapProxy proxy, CGEventRef event) {
+    (void)proxy;
+    CGEventPost(kCGSessionEventTap, event);
 }
 static BOOL handleKey(CGEventTapProxy proxy, CGEventRef event, Emit emit) {
     if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) == marker)
@@ -139,9 +213,9 @@ static BOOL handleKey(CGEventTapProxy proxy, CGEventRef event, Emit emit) {
     }
     CGEventTimestamp now = CGEventGetTimestamp(event);
     pid_t pid = (pid_t)CGEventGetIntegerValueField(event, kCGEventTargetUnixProcessID);
-    if (now - previous > 10000000000ULL || activePid != pid)
+    if ((now > previous && now - previous > 10000000000ULL) || (pid > 0 && activePid > 0 && activePid != pid))
         reset(&token);
-    activePid = pid;
+    if (pid > 0) activePid = pid;
     previous = now;
     int c = translateKey(event, key);
     if (c < 0) {
@@ -151,6 +225,25 @@ static BOOL handleKey(CGEventTapProxy proxy, CGEventRef event, Emit emit) {
     Edit op;
     if (!step(engine, &token, c, &op))
         return YES;
+    if (compatibility && emit == CGEventTapPostEvent && op.boundary != '\r' && op.boundary != '\t') {
+        CGEventRef separator = op.boundary ? CGEventCreateCopy(event) : NULL;
+        if (op.boundary && !separator) { reset(&token); return YES; }
+        if (separator) {
+            CGEventSetIntegerValueField(separator, kCGEventSourceUserData, marker);
+            if (CGEventGetIntegerValueField(separator, kCGEventSourceUserData) != marker) {
+                CFRelease(separator);
+                reset(&token);
+                return YES;
+            }
+        }
+        BOOL done = sendEdit(proxy, &op, queueKey);
+        if (separator) {
+            if (done) queueKey(proxy, separator);
+            CFRelease(separator);
+        }
+        if (!done) reset(&token);
+        return !done;
+    }
     if (!sendEdit(proxy, &op, emit)) {
         reset(&token);
         return YES;
@@ -236,14 +329,22 @@ static void alert(NSString *title, NSString *detail) {
         [NSApp terminate:nil];
         return;
     }
+    prepareKeys();
+    [NSDistributedNotificationCenter.defaultCenter addObserver:self
+                                                     selector:@selector(layoutChanged:)
+                                                         name:(__bridge NSString *)kTISNotifySelectedKeyboardInputSourceChanged
+                                                       object:nil];
     statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"EDC Autocorrect"];
     statusItem.menu = menu;
     menu.delegate = self;
     menu.autoenablesItems = NO;
-    [self add:@"EDC Autocorrect" action:NULL].enabled = NO;
+    [self add:@"EDC Autocorrect 2.1" action:NULL].enabled = NO;
+    compatibility = [NSUserDefaults.standardUserDefaults boolForKey:@"UseSessionQueue"];
     permissionItem = [self add:@"Enable Accessibility…" action:@selector(grant:)];
     pauseItem = [self add:@"Pause Autocorrect" action:@selector(togglePause:)];
+    compatItem = [self add:@"Compatibility Mode" action:@selector(changeMode:)];
+    [self add:@"Test Typing…" action:@selector(testTyping:)];
     pauseItem.keyEquivalent = @"p";
     pauseItem.keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagOption;
     [menu addItem:NSMenuItem.separatorItem];
@@ -262,8 +363,8 @@ static void alert(NSString *title, NSString *detail) {
         NSAlert *a = [NSAlert new];
         a.messageText = @"Allow EDC to correct typing";
         a.informativeText = @"In Privacy & Security → Accessibility, enable EDC Autocorrect. Use + to "
-                            @"add the app if needed. EDC keeps corrections local and saves no typing "
-                            @"history. Use Control–Option–P to pause.";
+                            @"add this copy if needed. If the old version is listed, remove it and add "
+                            @"this version. Corrections stay local. Control–Option–P pauses EDC.";
         [a addButtonWithTitle:@"Open Settings"];
         [a addButtonWithTitle:@"Later"];
         [NSApp activateIgnoringOtherApps:YES];
@@ -296,7 +397,40 @@ static void alert(NSString *title, NSString *detail) {
                                                      }
                                                    }];
 }
+- (void)layoutChanged:(id)sender {
+    prepareKeys();
+}
 - (void)clear:(id)sender {
+    reset(&token);
+}
+- (void)changeMode:(id)sender {
+    reset(&token);
+    compatibility = !compatibility;
+    [NSUserDefaults.standardUserDefaults setBool:compatibility forKey:@"UseSessionQueue"];
+    refresh();
+}
+- (void)testTyping:(id)sender {
+    if (!startTap()) {
+        [self grant:nil];
+        return;
+    }
+    if (paused) {
+        alert(@"Autocorrect is paused", @"Choose Resume Autocorrect in the EDC menu and try again.");
+        return;
+    }
+    reset(&token);
+    NSAlert *a = [NSAlert new];
+    a.messageText = @"Test system-wide typing";
+    a.informativeText = @"Type ik ix hllo and press Space after each word. With the default rules, "
+                         @"you should see idk idc hello. If the result looks wrong, switch Compatibility Mode in the EDC menu and retry.";
+    NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0,0,360,30)];
+    field.font = [NSFont systemFontOfSize:16];
+    field.placeholderString = @"Type here";
+    a.accessoryView = field;
+    [a addButtonWithTitle:@"Done"];
+    a.window.initialFirstResponder = field;
+    [NSApp activateIgnoringOtherApps:YES];
+    [a runModal];
     reset(&token);
 }
 - (void)togglePause:(id)sender {
@@ -327,6 +461,7 @@ static void alert(NSString *title, NSString *detail) {
     [NSApp terminate:nil];
 }
 - (void)applicationWillTerminate:(NSNotification *)note {
+    [NSDistributedNotificationCenter.defaultCenter removeObserver:self];
     [self.retry invalidate];
     stopTap();
     free(engine);
@@ -356,7 +491,7 @@ static BOOL sample(const char *input, const char *expected) {
     testText[0] = 0;
     for (; *input; input++) {
         UniChar c = *input;
-        CGKeyCode key = c == '\b' ? kVK_Delete : c == ' ' ? kVK_Space : kVK_ANSI_A;
+        CGKeyCode key = c == '\b' ? kVK_Delete : strokes[c].code;
         CGEventRef event = CGEventCreateKeyboardEvent(NULL, key, true);
         if (!event)
             return NO;
@@ -369,6 +504,7 @@ static BOOL sample(const char *input, const char *expected) {
     return !strcmp(testText, expected);
 }
 static int selfTest(void) {
+    prepareKeys();
     NSURL *d = [[NSURL fileURLWithPath:NSTemporaryDirectory()]
         URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
     BOOL ok = useDirectory(d) && sample("ik ix IK IX i idk idc!", "idk idc IDK IDC i idk idc!") &&

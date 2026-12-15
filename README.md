@@ -14,6 +14,10 @@ An immediate Backspace after a correction followed by a space or punctuation res
 
 Unzip and move EDC Autocorrect.app to Applications before opening it. Use the EDC menu bar item to manage it. In System Settings → Privacy & Security → Accessibility, allow EDC Autocorrect to make corrections. If the menu still says EDC ! after you grant permission, quit and reopen the app. Control–Option–P toggles pause. Rules are stored in ~/Library/Application Support/EDC Autocorrect/.
 
+Mac 2.1 sends physical key codes for the active keyboard layout along with Unicode characters, including the Backspace character. For a quick check, choose EDC → Test Typing and type ik ix hllo followed by a space. Expect idk idc hello. If characters disappear or repeat in a particular editor, toggle EDC → Compatibility Mode and try again. This changes how replacement keys reach apps and remembers your preference. EDC never sends a message on its own.
+
+If the menu shows EDC ! after updating, check that the current copy is authorized. Remove the old entry from Accessibility, add the new app and enable it. Quit and reopen EDC after changing permissions. Secure input and apps that reject synthetic typing are outside the scope of system-wide correction.
+
 The universal build includes Apple silicon and Intel code. It is locally signed and has no Apple notarization.
 
 ## Windows 10 or 11, x64
